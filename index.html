@@ -72,7 +72,7 @@
             <h1 id="homeTitle" data-i18n="home.title">See frames on your face before you visit the shop</h1>
             <p class="lede" data-i18n="home.lede">Use your camera or a photo. It works in this browser, with no app and no account. Your camera stays on your device.</p>
             <div class="row">
-              <a class="btn primary large" id="homeTryBtn" href="#/try-on/demo-black-rectangle">
+              <a class="btn primary large" id="homeTryBtn" href="#/demo">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="5" width="12" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m14 9 4-2.5v7L14 11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
                 <span data-i18n="home.tryBtn">Try virtual eyewear</span>
               </a>
@@ -81,15 +81,6 @@
           </div>
           <div class="home-hero-media" aria-hidden="true"><img id="homeHeroImg" src="demo/demo-tortoise-catseye/cutout.png" alt="" width="898" height="334"></div>
         </div>
-
-        <section class="home-section" aria-labelledby="homeDemoTitle">
-          <div class="section-head">
-            <h2 id="homeDemoTitle" data-i18n="home.demo.title">Try the demo frames</h2>
-            <a href="#/demo" class="link-more" data-i18n="home.demo.all">See all demo frames</a>
-          </div>
-          <p class="hint" data-i18n="home.demo.note">Six sample frames, made for this demo. They aren't for sale; shops' own frames are under Shops.</p>
-          <div class="library-row demo-row" id="homeDemoRow"></div>
-        </section>
 
         <section class="home-section" aria-labelledby="homeHowTitle">
           <h2 id="homeHowTitle" data-i18n="home.how.title">How it works</h2>
@@ -100,21 +91,7 @@
           </ol>
         </section>
 
-        <section class="home-section" aria-labelledby="homeShopsTitle">
-          <div class="section-head">
-            <h2 id="homeShopsTitle" data-i18n="home.shops.title">Participating shops</h2>
-            <a href="#/shops" class="link-more" data-i18n="home.shops.all">All shops</a>
-          </div>
-          <div class="shop-grid" id="homeShopRow"></div>
-        </section>
-
-        <section class="home-section privacy-promise" aria-labelledby="homePrivTitle">
-          <h2 id="homePrivTitle" data-i18n="home.priv.title">Your camera stays on your device</h2>
-          <p data-i18n="home.priv.text">Face tracking runs in your browser. Your camera video and any photo you choose are never uploaded, saved or shared by this site, and the camera turns off when you leave the try-on.</p>
-          <a href="legal/privacy.html" data-i18n="home.priv.link">Read the privacy policy</a>
-        </section>
-
-        <section class="home-section partner-band" aria-labelledby="homePartnerTitle">
+        <section class="home-section partner-band" id="homePartner" aria-labelledby="homePartnerTitle">
           <div>
             <h2 id="homePartnerTitle" data-i18n="home.partner.title">Own an optical shop?</h2>
             <p data-i18n="home.partner.text">List your frames with prices and GST, and let customers try them on from your shop screen or their phone. Photos taken on an ordinary phone are enough.</p>
@@ -581,6 +558,6 @@ Use your camera or upload a photo of a frame.</div>
 
   <div class="toast-region" id="toastRegion" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=11"></script>
+  <script type="module" src="app.js?v=12"></script>
 </body>
 </html>

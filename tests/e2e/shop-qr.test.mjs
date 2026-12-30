@@ -44,7 +44,7 @@ test('the shop dashboard shows a QR code that decodes to the shop\'s address, as
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   const errors = collectErrors(page);
-  await page.goto(origin + '/#/partner/shop');
+  await page.goto(origin + '/#/partner/qr');
   await page.waitForSelector('.qr-panel .qr-figure svg');
   assert.equal(await page.textContent('.qr-panel .kiosk-link'), LINK);
   assert.equal(await decodeElement(page.locator('.qr-panel .qr-figure'), 'panel'), LINK, 'the code on screen scans');
@@ -70,7 +70,7 @@ test('the printed poster has the shop, three languages, the steps, the privacy l
   page.setDefaultTimeout(20000);
   const errors = collectErrors(page);
   await page.addInitScript(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
-  await page.goto(origin + '/#/partner/shop');
+  await page.goto(origin + '/#/partner/qr');
   await page.waitForSelector('.qr-panel .qr-figure svg');
   await page.click('.qr-panel .qr-side .row button:nth-child(2)');
   await page.waitForFunction(() => window.__printed === 1);
@@ -103,7 +103,7 @@ test('a shop waiting for approval is told its QR code comes after approval', asy
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   const errors = collectErrors(page);
-  await page.goto(origin + '/#/partner/shop');
+  await page.goto(origin + '/#/partner/qr');
   await page.waitForFunction(() => /once your shop is approved/.test(document.getElementById('partnerRoot').textContent));
   assert.equal(await page.locator('.qr-panel').count(), 0);
   assert.deepEqual(errors, []);

@@ -245,16 +245,16 @@ test('a shop without an index still works, 24 at a time from the server', async 
   await ctx.browser().close();
 });
 
-test('the home page reads two settings and six shops, then nothing on a revisit', async () => {
+test('the home page reads the settings only, then nothing on a revisit', async () => {
   const { page, errors, ctx } = await freshPage({ newContext: true });
   await page.goto(origin + '/#/');
-  await page.waitForSelector('#homeShopRow .shop-card');
+  await page.waitForSelector('#homeTryBtn');
   await page.waitForTimeout(300);
   const first = await reads(page);
-  assert.ok(first <= 2 + 6, 'home: ≤ 8 reads, got ' + first);
+  assert.ok(first <= 2, 'home: ≤ 2 reads, got ' + first);
   const p2 = await ctx.newPage();
   await p2.goto(origin + '/#/');
-  await p2.waitForSelector('#homeShopRow .shop-card');
+  await p2.waitForSelector('#homeTryBtn');
   await p2.waitForTimeout(300);
   assert.equal(await reads(p2), 0, 'home again within 15 minutes: 0 reads');
   console.log('# reads: home =', first, 'then', await reads(p2));

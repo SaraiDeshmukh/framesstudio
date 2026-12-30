@@ -21,7 +21,7 @@ async function shopPage(user) {
   page.setDefaultTimeout(20000);
   const errors = collectErrors(page);
   await page.goto(origin + '/#/');
-  await page.waitForFunction(() => !!document.querySelector('#homeDemoRow .frame-card'));
+  await page.waitForFunction(() => !!document.querySelector('#homeTryBtn'));
   return { browser, context, page, errors };
 }
 
@@ -161,7 +161,7 @@ test('the dashboard reads all products once, then only what changed', async () =
   const p2 = await context.newPage();
   p2.setDefaultTimeout(20000);
   await p2.goto(origin + '/#/');
-  await p2.waitForFunction(() => !!document.querySelector('#homeDemoRow .frame-card'));
+  await p2.waitForFunction(() => !!document.querySelector('#homeTryBtn'));
   const second = await p2.evaluate(async () => {
     const B = await import('/backend.js');
     const { Timestamp } = await import('https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js');

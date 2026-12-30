@@ -147,7 +147,7 @@ export function initPartner(root, ctx) {
     kids.forEach(function (k) { if (k) host.appendChild(k); });
   }
   function tabs() {
-    var items = [['products', 'p.tab.products'], ['shop', 'p.tab.shop'], ['import', 'p.tab.import']];
+    var items = [['products', 'p.tab.products'], ['qr', 'p.tab.qr'], ['shop', 'p.tab.shop'], ['import', 'p.tab.import']];
     var nav = h('nav', { class: 'dash-tabs', 'aria-label': T('p.tabs') });
     items.forEach(function (it) {
       var on = st.tab === it[0] || (it[0] === 'products' && st.tab === 'product');
@@ -168,9 +168,11 @@ export function initPartner(root, ctx) {
     var u = user();
     if (!u) { renderSignIn(); return; }
     loadingPage();
-    if (ctx.actingShop && ctx.actingShop() && !ctx.adminChecked()) { setTimeout(function () { show(r); }, 300); return; }
+    if (!ctx.adminChecked()) { setTimeout(function () { show(r); }, 300); return; }
     loadAccount().then(function () {
       if (!st.acting) {
+        // the admin doesn't apply for a shop: it goes to the admin pages
+        if (!st.shop && ctx.isAdmin()) { ctx.navigate({ name: 'admin', id: null }, { replace: true }); return; }
         if (!st.shop && !u.emailVerified) { renderVerify(); return; }
         if (!st.shop) { renderApply(); return; }
         var missing = st.legal ? B.missingAcceptances(st.accepted, st.legal) : [];
@@ -178,8 +180,9 @@ export function initPartner(root, ctx) {
       }
       var id = st.route.id || 'products';
       if (id === 'product') { st.tab = 'product'; renderProduct(st.route.sub); return; }
-      st.tab = id === 'shop' || id === 'import' ? id : 'products';
+      st.tab = id === 'shop' || id === 'qr' || id === 'import' ? id : 'products';
       if (st.tab === 'shop') renderShop();
+      else if (st.tab === 'qr') renderQr();
       else if (st.tab === 'import') renderImport();
       else renderProducts();
     }).catch(errorPage);
@@ -903,11 +906,25 @@ export function initPartner(root, ctx) {
     }
   }
 
+  // ---------- the QR code for customers ----------
+  function renderQr() {
+    var s = st.shop;
+    var approved = s.status === 'approved';
+    var qr = approved ? qrPanel(s, T, ctx.toast)
+      : h('section', { class: 'panel' }, [h('h2', { class: 'panel-title', text: T('qr.title') }), h('p', { class: 'hint', text: T('qr.afterApproval') })]);
+    var kiosk = approved && !st.acting ? h('div', { class: 'panel' }, [
+      h('h2', { class: 'panel-title', text: T('p.kiosk.title') }),
+      h('p', { class: 'hint', text: T('p.kiosk.text') }),
+      h('p', null, [h('code', { class: 'kiosk-link', text: siteBase() + '#/shop/' + encodeURIComponent(s.id) + '?kiosk=1' })])
+    ]) : null;
+    page(T('p.tab.qr'), [statusBanner(), qr, kiosk], { tabs: true, sub: s.name });
+  }
+
   // ---------- shop profile ----------
   function renderShop() {
     var s = st.shop, rejected = s.status === 'rejected', suspended = s.status === 'suspended';
     if (st.acting) {
-      page(T('p.tab.shop'), [statusBanner(), s.status === 'approved' ? qrPanel(s, T, ctx.toast) : null,
+      page(T('p.tab.shop'), [statusBanner(),
         h('p', { class: 'hint', text: T('p.acting.profile') })], { tabs: true, sub: s.name });
       return;
     }
@@ -925,20 +942,13 @@ export function initPartner(root, ctx) {
       }).catch(function (e2) { console.error(e2); err.textContent = T('p.saveFailed'); err.classList.add('show'); }).then(function () { btn.disabled = false; });
     } }, [shopFields(s, st.priv, { note: true }), err, h('div', { class: 'row' }, [btn,
       s.status === 'approved' ? h('a', { class: 'btn secondary', href: ctx.hashFor({ name: 'browse', source: 'shop:' + s.id }), text: T('p.shop.view') }) : null])]);
-    var qr = s.status === 'approved' ? qrPanel(s, T, ctx.toast)
-      : h('section', { class: 'panel' }, [h('h2', { class: 'panel-title', text: T('qr.title') }), h('p', { class: 'hint', text: T('qr.afterApproval') })]);
-    var kiosk = s.status === 'approved' ? h('div', { class: 'panel' }, [
-      h('h2', { class: 'panel-title', text: T('p.kiosk.title') }),
-      h('p', { class: 'hint', text: T('p.kiosk.text') }),
-      h('p', null, [h('code', { class: 'kiosk-link', text: siteBase() + '#/shop/' + encodeURIComponent(s.id) + '?kiosk=1' })])
-    ]) : null;
     var acc = h('div', { class: 'panel' }, [
       h('h2', { class: 'panel-title', text: T('p.legal.title') }),
       h('p', { class: 'hint', text: T('p.legal.accepted', { terms: (st.accepted.retailerTerms || []).join(', ') || '—', privacy: (st.accepted.privacy || []).join(', ') || '—' }) }),
       h('p', null, [h('a', { href: 'legal/retailer-terms.html', target: '_blank', rel: 'noopener', text: T('footer.retailerTerms') }), ' · ', h('a', { href: 'legal/privacy.html', target: '_blank', rel: 'noopener', text: T('footer.privacyPolicy') })]),
       h('p', { class: 'hint', text: T('p.legal.deletion') })
     ]);
-    page(T('p.tab.shop'), [statusBanner(), qr, form, kiosk, acc], { tabs: true, sub: s.name });
+    page(T('p.tab.shop'), [statusBanner(), form, acc], { tabs: true, sub: s.name });
   }
 
   // ---------- import: a spreadsheet (CSV), or the old single-shop library ----------

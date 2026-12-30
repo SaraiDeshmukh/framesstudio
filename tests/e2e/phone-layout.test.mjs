@@ -11,7 +11,7 @@ const seed = buildSeed({ s1: { name: 'Deshmukh Eye Hospital (Sarode Opticals Bra
 const USERS = { guest: null, s1: { uid: 's1', email: 's1@example.com' }, s5: { uid: 's5', email: 's5@example.com' }, newbie: { uid: 'u9', email: 'u9@example.com' }, admin: { uid: 'admin1', email: 'admin@example.com' } };
 const PAGES = {
   guest: ['#/', '#/frames', '#/demo', '#/shop/s1', '#/frame/s1p001', '#/try-on/s1p001', '#/shortlist', '#/shops', '#/partner', '#/shop/s1?qr=1', '/legal/privacy.html'],
-  s1: ['#/partner/products', '#/partner/shop', '#/partner/import', '#/partner/product/s1p001', '#/add/s1p001'],
+  s1: ['#/partner/products', '#/partner/qr', '#/partner/shop', '#/partner/import', '#/partner/product/s1p001', '#/add/s1p001'],
   s5: ['#/partner/shop'], newbie: ['#/partner'],
   admin: ['#/admin', '#/admin/shops', '#/admin/products', '#/admin/legal', '#/admin/settings', '#/admin/audit']
 };

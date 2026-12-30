@@ -22,8 +22,8 @@ var visionModule = null, rendererModule = null, extractModule = null, partnerMod
 function loadVision() { return visionModule || (visionModule = import(MEDIAPIPE_URL).catch(function (e) { visionModule = null; throw e; })); }
 function loadRenderer() { return rendererModule || (rendererModule = import('./ar-renderer.js').catch(function (e) { rendererModule = null; throw e; })); }
 function loadExtract() { return extractModule || (extractModule = import('./frame-extract.js').catch(function (e) { extractModule = null; throw e; })); }
-function loadPartner() { return partnerModule || (partnerModule = import('./partner.js?v=2').catch(function (e) { partnerModule = null; throw e; })); }
-function loadAdmin() { return adminModule || (adminModule = import('./admin.js?v=2').catch(function (e) { adminModule = null; throw e; })); }
+function loadPartner() { return partnerModule || (partnerModule = import('./partner.js?v=3').catch(function (e) { partnerModule = null; throw e; })); }
+function loadAdmin() { return adminModule || (adminModule = import('./admin.js?v=3').catch(function (e) { adminModule = null; throw e; })); }
 function createTryOnRenderer() { return loadRenderer().then(function (m) { return m.createTryOnRenderer(); }); }
 
 // Privacy, in short (details in legal/privacy.html and README):
@@ -77,6 +77,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   var partnerLink = document.getElementById('partnerLink');
   var userEmailLabel = document.getElementById('userEmailLabel');
   var menuAdmin = document.getElementById('menuAdmin');
+  var menuDashboard = document.getElementById('menuDashboard');
   var signOutBtn = document.getElementById('signOutBtn');
   var announcementEl = document.getElementById('announcement');
 
@@ -89,6 +90,10 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     partnerLink.hidden = signedIn;
     userEmailLabel.textContent = signedIn ? (currentUser.email || '') : '';
     menuAdmin.hidden = !(signedIn && account.isAdmin);
+    // the admin has no shop of its own to apply for
+    menuDashboard.hidden = !(signedIn && account.checked && !account.isAdmin);
+    // "Join as a partner shop" is only for people who aren't signed in
+    document.getElementById('homePartner').hidden = signedIn;
     if (!signedIn) closeAccountMenu();
   }
   function openAccountMenu() {
@@ -349,7 +354,6 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     showView(r.name);
     if (r.name === 'home') {
       setTitle('');
-      renderHome();
       window.scrollTo(0, 0);
     } else if (r.name === 'browse') {
       useSource(r.source || defaultSource());
@@ -510,8 +514,6 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   var detailMissing = document.getElementById('detailMissing');
 
   // ---------- home, shops, report ----------
-  var homeDemoRow = document.getElementById('homeDemoRow');
-  var homeShopRow = document.getElementById('homeShopRow');
   var shopsGrid = document.getElementById('shopsGrid');
   var shopsNote = document.getElementById('shopsNote');
   var reportDialog = document.getElementById('reportDialog');
@@ -3270,7 +3272,6 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     }).catch(function () {}).then(function () {
       demoConfigLoaded = true;
       if (sourceKey === 'demo') { catalogIndex = demoEntries(); afterCatalogLoaded(); }
-      if (view.name === 'home') renderHome();
     });
   }
 
@@ -3635,7 +3636,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
         var other = document.createElement('a');
         other.className = 'link-more source-switch';
         other.href = demo ? '#/frames' : '#/demo';
-        other.textContent = t(demo ? 'cat.seeAll' : 'cat.seeDemo');
+        other.textContent = t(demo ? 'cat.moreOptions' : 'cat.seeDemo');
         browseIntro.appendChild(other);
       }
       return;
@@ -3687,21 +3688,12 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
 
   // ---------- home and the shop list ----------
 
-  // The shop list: the home page needs 6, the Shops page all (up to 100).
-  // Both are kept in the browser for a while (see backend.listApprovedShops).
-  var shopsList = null, shopsLoading = null, homeShops = null;
-  function loadShops(max) {
+  // The shop list (up to 100), kept in the browser for a while (see
+  // backend.listApprovedShops).
+  var shopsList = null, shopsLoading = null;
+  function loadShops() {
     if (!CONFIGURED) return Promise.resolve([]);
-    if (shopsList) return Promise.resolve(max ? shopsList.slice(0, max) : shopsList);
-    if (max) {
-      if (!homeShops) {
-        homeShops = backend.listApprovedShops(max).then(function (list) {
-          list.forEach(function (sh) { rememberShop(sh.id, sh); });
-          return list;
-        }).catch(function (e) { console.warn('Could not load shops', e); homeShops = null; return null; });
-      }
-      return homeShops;
-    }
+    if (shopsList) return Promise.resolve(shopsList);
     if (!shopsLoading) {
       shopsLoading = backend.listApprovedShops(100).then(function (list) {
         shopsList = list;
@@ -3712,59 +3704,6 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     return shopsLoading;
   }
 
-  function demoCard(e) {
-    var card = document.createElement('article');
-    card.className = 'frame-card demo-card';
-    var media = document.createElement('div');
-    media.className = 'frame-card-media';
-    var img = document.createElement('img');
-    img.loading = 'lazy'; img.decoding = 'async'; img.width = 260; img.height = 160; img.alt = ''; setThumb(img, e);
-    media.appendChild(img);
-    card.appendChild(media);
-    var body = document.createElement('div');
-    body.className = 'frame-card-body';
-    var title = document.createElement('h3');
-    title.className = 'frame-card-title';
-    var link = document.createElement('a');
-    link.className = 'frame-card-link';
-    link.href = hashFor({ name: 'detail', id: e.id });
-    link.textContent = frameName(e);
-    title.appendChild(link);
-    body.appendChild(title);
-    var badge = document.createElement('span');
-    badge.className = 'demo-badge';
-    badge.textContent = t('demo.badge');
-    body.appendChild(badge);
-    card.appendChild(body);
-    var actions = document.createElement('div');
-    actions.className = 'frame-card-actions';
-    var tryBtn = document.createElement('button');
-    tryBtn.type = 'button';
-    tryBtn.className = 'btn secondary frame-card-tryon';
-    tryBtn.textContent = t('card.tryon');
-    tryBtn.setAttribute('aria-label', t('card.tryon.aria', { name: frameName(e) }));
-    tryBtn.addEventListener('click', function () { useSource('demo'); tryOnFrame(e.id, 'auto'); });
-    actions.appendChild(tryBtn);
-    card.appendChild(actions);
-    return card;
-  }
-
-  function renderHome() {
-    homeDemoRow.innerHTML = '';
-    demoEntries().forEach(function (e) { homeDemoRow.appendChild(demoCard(e)); });
-    var first = demoEntries()[0];
-    var tryLink = document.getElementById('homeTryBtn');
-    if (first) tryLink.href = hashFor({ name: 'tryon', id: first.id });
-    homeShopRow.innerHTML = '';
-    if (!CONFIGURED) { homeShopRow.appendChild(emptyLine(t('shops.none'))); return; }
-    loadShops(6).then(function (list) {
-      if (view.name !== 'home') return;
-      homeShopRow.innerHTML = '';
-      if (!list) { homeShopRow.appendChild(emptyLine(t('shops.error'))); return; }
-      if (!list.length) { homeShopRow.appendChild(emptyLine(t('shops.none'))); return; }
-      list.slice(0, 6).forEach(function (sh) { homeShopRow.appendChild(shopCard(sh, { link: true })); });
-    });
-  }
   document.getElementById('homeTryBtn').addEventListener('click', function () { useSource('demo'); });
 
   function emptyLine(text) { var p = document.createElement('p'); p.className = 'hint'; p.textContent = text; return p; }
@@ -5099,7 +5038,6 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   function rerenderForLanguage() {
     syncKiosk();
     refreshTitle();
-    if (view.name === 'home') renderHome();
     if (view.name === 'shops') renderShops();
     browseTitle.textContent = sourceTitle();
     renderBrowseIntro();
