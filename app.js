@@ -23,7 +23,7 @@ var visionModule = null, rendererModule = null, extractModule = null, partnerMod
 function loadVision() { return visionModule || (visionModule = import(MEDIAPIPE_URL).catch(function (e) { visionModule = null; throw e; })); }
 function loadRenderer() { return rendererModule || (rendererModule = import('./ar-renderer.js').catch(function (e) { rendererModule = null; throw e; })); }
 function loadExtract() { return extractModule || (extractModule = import('./frame-extract.js').catch(function (e) { extractModule = null; throw e; })); }
-function loadPartner() { return partnerModule || (partnerModule = import('./partner.js?v=5').catch(function (e) { partnerModule = null; throw e; })); }
+function loadPartner() { return partnerModule || (partnerModule = import('./partner.js?v=6').catch(function (e) { partnerModule = null; throw e; })); }
 function loadAdmin() { return adminModule || (adminModule = import('./admin.js?v=3').catch(function (e) { adminModule = null; throw e; })); }
 function createTryOnRenderer() { return loadRenderer().then(function (m) { return m.createTryOnRenderer(); }); }
 

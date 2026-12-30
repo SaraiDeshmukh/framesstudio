@@ -244,6 +244,9 @@ test('a shop photographs a frame: it is cut out, saved to Firestore and tried on
       pricing: { pricePaise: 199900, currency: 'INR', taxMode: 'inclusive', taxRate: 18, confirmed: true },
       tags: { shape: 'rectangle', color: 'silver', gender: null, rim: null, free: [] } }, 'approved');
   });
+  await page.goto(origin + '/#/partner/product/newframe1');
+  await page.waitForSelector('.product-form legend');
+  assert.deepEqual((await page.locator('.product-form > fieldset > legend').allTextContents()).slice(0, 2).map((x) => x.slice(0, 8)), ['1. Photo', '2. Frame']);
   await page.goto(origin + '/#/add/newframe1');
   await page.waitForSelector('#addContent:not([hidden])');
   await page.setInputFiles('#frameFileInputEl', fixture);
@@ -251,6 +254,7 @@ test('a shop photographs a frame: it is cut out, saved to Firestore and tried on
   // one automatic method only, and the guide says how to fix mistakes by hand
   assert.equal(await page.locator('#bgModeToggle, #autoFallbackBtn').count(), 0);
   assert.match(await page.locator('#photoGuide').textContent(), /Fixing mistakes by hand/);
+  assert.equal(await page.evaluate(() => !!(document.getElementById('frameSourceChooser').compareDocumentPosition(document.getElementById('photoGuide')) & Node.DOCUMENT_POSITION_FOLLOWING)), true, 'the guide comes after the frame photo');
   // erase a stroke across the frame, then undo it
   const solid = () => page.evaluate(() => document.getElementById('frameCalibCanvas').toDataURL());
   const before = await solid();

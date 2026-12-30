@@ -631,8 +631,8 @@ export function initPartner(root, ctx) {
     var pr = p.pricing || {};
     var form = h('form', { class: 'product-form', novalidate: true, onsubmit: function (e) { e.preventDefault(); save(false); } });
 
-    // 1. details
-    var s1 = h('fieldset', { class: 'form-section', disabled: locked ? true : null }, [h('legend', { text: '1. ' + T('p.step.details') })]);
+    // 2. details (shown under the photo section)
+    var s1 = h('fieldset', { class: 'form-section', disabled: locked ? true : null }, [h('legend', { text: '2. ' + T('p.step.details') })]);
     var g = h('div', { class: 'form-grid' });
     g.appendChild(field('fName', T('p.f.name'), inputEl('fName', p.name, { maxlength: String(LIMITS.name) }), T('p.f.nameHint'), 'common.required', T));
     g.appendChild(field('fSku', T('p.f.sku'), inputEl('fSku', p.sku, { maxlength: String(LIMITS.sku) }), T('p.f.skuHint'), true, T));
@@ -678,10 +678,9 @@ export function initPartner(root, ctx) {
     s1.appendChild(field('fFree', T('edit.otherTags'), freeInput, T('add.otherHint'), true, T));
     s1.appendChild(freeList);
     s1.appendChild(field('fLink', T('p.f.link'), inputEl('fLink', p.link, { type: 'url', maxlength: '300', placeholder: 'https://' }), T('p.f.linkHint'), true, T));
-    form.appendChild(s1);
 
-    // 2. photo and try-on
-    var s2 = h('fieldset', { class: 'form-section', disabled: locked ? true : null }, [h('legend', null, ['2. ' + T('p.step.photo') + ' ', tag('p.tag.photo', T)])]);
+    // 1. photo and try-on
+    var s2 = h('fieldset', { class: 'form-section', disabled: locked ? true : null }, [h('legend', null, ['1. ' + T('p.step.photo') + ' ', tag('p.tag.photo', T)])]);
     var im = p.images || {}, tr = p.tryOn || {};
     var media = h('div', { class: 'photo-status' });
     if (im.thumb && im.thumb.url) media.appendChild(h('img', { src: im.thumb.url, alt: '', width: '140', height: '140' }));
@@ -709,6 +708,7 @@ export function initPartner(root, ctx) {
     s2.appendChild(photoRow);
     s2.appendChild(h('p', { class: 'hint', text: T('p.photo.hint') }));
     form.appendChild(s2);
+    form.appendChild(s1);
 
     // 3. price and GST
     var s3 = h('fieldset', { class: 'form-section', disabled: locked ? true : null }, [h('legend', null, ['3. ' + T('p.step.price')])]);

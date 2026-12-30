@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Devanagari:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=12">
+<link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
   <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
@@ -383,7 +383,6 @@
           <span class="add-product-text"><span class="current-label" data-i18n="add.forProduct">Photo for</span> <strong id="addProductName"></strong></span>
           <a class="btn secondary small" id="addProductBack" href="#/partner" data-i18n="add.backToProduct">Back to the product</a>
         </div>
-        <div id="photoGuide"></div>
         <div class="selected-banner side-target" id="sideTarget">
           <span id="sideTargetThumb"></span>
           <span class="sel-text" id="sideTargetText">Temple photo</span>
@@ -412,6 +411,8 @@ Use your camera or upload a photo of a frame.</div>
             <button class="btn secondary small" id="addSideAfterBtn" type="button" data-i18n="add.addSideAfter">Add a temple photo (optional, for 3D)</button>
           </div>
         </div>
+
+        <div id="photoGuide"></div>
 
         <div id="frameCalibSection" style="display:none">
           <div class="tolerance-row" id="toleranceRow">
@@ -567,6 +568,6 @@ Use your camera or upload a photo of a frame.</div>
 
   <div class="toast-region" id="toastRegion" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=15"></script>
+  <script type="module" src="app.js?v=16"></script>
 </body>
 </html>
