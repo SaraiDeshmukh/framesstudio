@@ -142,7 +142,7 @@ html[lang="hi"] body, html[lang="mr"] body { line-height: 1.6; }
   .nav-link { padding: 0 8px; }
   .staff-btn { padding: 0 10px; }
   #staffBtnLabel { display: none; }
-  .header-inner:has(.main-nav[hidden]) .brand-name { display: inline; }   /* sign-in page: no nav, show the name */
+  .header-inner:has(#mainNav[hidden]) .brand-name { display: inline; }   /* sign-in page: no nav, show the name */
 }
 /* Phones: two rows (name and account on top, the main links below, full width),
    so nothing is squeezed off the side or wrapped onto two lines. */
@@ -892,3 +892,14 @@ img.thumb-wait { visibility: hidden; }
   .dash-table.stack td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-size: var(--text-xs); font-family: var(--font, inherit); }
   .dash-table.stack .dash-frame img { width: 48px; height: 48px; }
 }
+
+/* shop accounts: their own header links; no shortlist */
+body.shop-account #mainNav, body.shop-account .heart-btn, body.shop-account #pickerFilter { display: none !important; }
+.shop-nav .nav-link { white-space: nowrap; }
+@media (max-width: 1000px) { .header-inner .shop-nav { order: 3; flex: 1 0 100%; margin: 0; flex-wrap: wrap; justify-content: flex-start; } .header-inner:has(.shop-nav:not([hidden])) { flex-wrap: wrap; height: auto; } }
+.home-sub { font-size: var(--text-m); margin: 16px 0 0; }
+.home-can { margin: 8px 0 16px; padding-left: 20px; color: var(--ink-2); max-width: 70ch; }
+.shop-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+#browseIntro .demo-note + .btn { margin: 0 0 16px; }
+@media (max-width: 1000px) { .header-inner .shop-nav { height: auto; } .shop-nav .nav-link { min-height: 40px; display: flex; align-items: center; } }
+@media (max-width: 600px) { .header-inner .shop-nav { justify-content: space-between; gap: 0 4px; } .shop-nav .nav-link { padding: 0 6px; font-size: var(--text-s); } }

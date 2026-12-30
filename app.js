@@ -3,6 +3,7 @@ import * as backend from './backend.js';
 import { PoseSmoother, poseFromLandmarks, frameTransform, drawFrame } from './tracking.js';
 import { estimateHeadPose, HeadPoseFilter, eulerFromMatrix } from './headpose.js';
 import { cleanSize, sizeLabel } from './frame-size.js';
+import { adminEmail } from './firebase-config.js';
 import { LANGS, t, tn, getLang, setLang, hasLang, tagLabel, tagAdjective, tagLabelsAll, applyStatic } from './i18n.js';
 import './i18n-platform.js';
 import { DEMO_FRAMES } from './demo/catalog.js';
@@ -22,7 +23,7 @@ var visionModule = null, rendererModule = null, extractModule = null, partnerMod
 function loadVision() { return visionModule || (visionModule = import(MEDIAPIPE_URL).catch(function (e) { visionModule = null; throw e; })); }
 function loadRenderer() { return rendererModule || (rendererModule = import('./ar-renderer.js').catch(function (e) { rendererModule = null; throw e; })); }
 function loadExtract() { return extractModule || (extractModule = import('./frame-extract.js').catch(function (e) { extractModule = null; throw e; })); }
-function loadPartner() { return partnerModule || (partnerModule = import('./partner.js?v=3').catch(function (e) { partnerModule = null; throw e; })); }
+function loadPartner() { return partnerModule || (partnerModule = import('./partner.js?v=4').catch(function (e) { partnerModule = null; throw e; })); }
 function loadAdmin() { return adminModule || (adminModule = import('./admin.js?v=3').catch(function (e) { adminModule = null; throw e; })); }
 function createTryOnRenderer() { return loadRenderer().then(function (m) { return m.createTryOnRenderer(); }); }
 
@@ -82,7 +83,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   var announcementEl = document.getElementById('announcement');
 
   var currentUser = null;        // a signed-in shop owner or admin (never a customer)
-  var account = { isAdmin: false, checked: false };
+  var account = { isAdmin: false, checked: false, shop: null };
 
   function syncAccountUi() {
     var signedIn = backend.isRealUser(currentUser);
@@ -92,8 +93,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     menuAdmin.hidden = !(signedIn && account.isAdmin);
     // the admin has no shop of its own to apply for
     menuDashboard.hidden = !(signedIn && account.checked && !account.isAdmin);
-    // "Join as a partner shop" is only for people who aren't signed in
-    document.getElementById('homePartner').hidden = signedIn;
+    syncShopUi();
     if (!signedIn) closeAccountMenu();
   }
   function openAccountMenu() {
@@ -134,17 +134,56 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   backend.onAuth(function (user) {
     var before = currentUser ? currentUser.uid : null;
     currentUser = user && !user.isAnonymous ? user : null;
-    account = { isAdmin: false, checked: false };
+    account = { isAdmin: false, checked: false, shop: null };
     syncAccountUi();
-    var check = currentUser ? backend.checkAdmin(currentUser.uid) : Promise.resolve(false);
+    var user_ = currentUser;
+    var check = user_ ? backend.checkAdmin(user_.uid).then(function (listed) {
+      return !!listed && String(user_.email || '').toLowerCase() === adminEmail;
+    }) : Promise.resolve(false);
     check.then(function (isAdmin) {
-      account = { isAdmin: !!isAdmin, checked: true };
-      syncAccountUi();
-      if ((currentUser ? currentUser.uid : null) !== before || view.name === 'partner' || view.name === 'admin' || view.name === 'add') {
-        if (view.name === 'partner' || view.name === 'admin' || view.name === 'add') renderRoute(parseHash(), { force: true });
-      }
+      var own = user_ && !isAdmin ? backend.getShop(user_.uid).catch(function () { return null; }) : Promise.resolve(null);
+      return own.then(function (shop) {
+        if (currentUser !== user_) return;
+        account = { isAdmin: !!isAdmin, checked: true, shop: shop };
+        syncAccountUi();
+        var changed = (user_ ? user_.uid : null) !== before;
+        // redraw what depends on who is signed in (never an open try-on)
+        if (view.name === 'partner' || view.name === 'admin' || view.name === 'add' || (changed && view.name && view.name !== 'tryon' && view.name !== 'detail')) {
+          if (changed) sourceKey = null;
+          renderRoute(parseHash(), { force: true });
+        }
+      });
     });
   });
+
+  // A signed-in account that isn't the admin is a shop (applied or not yet).
+  function isShopAccount() { return !!(backend.isRealUser(currentUser) && account.checked && !account.isAdmin); }
+  function shopApproved() { return !!(account.shop && account.shop.status === 'approved'); }
+  function shopChanged() {
+    if (!currentUser) return;
+    backend.getShop(currentUser.uid).then(function (shop) { account.shop = shop; syncShopUi(); }).catch(function () {});
+  }
+  // Shops get their own header links, and the home page points them to their
+  // application until it is approved.
+  function syncShopUi() {
+    var shop = isShopAccount();
+    document.body.classList.toggle('shop-account', shop);
+    document.getElementById('shopNav').hidden = !shop;
+    document.getElementById('homeShopsBtn').hidden = shop;
+    var signedIn = backend.isRealUser(currentUser);
+    document.getElementById('homePartner').hidden = signedIn && (!shop || shopApproved());
+    var apply = document.getElementById('homeApplyBtn');
+    var applied = shop && !!account.shop;
+    apply.setAttribute('data-i18n', applied ? 'shop.seeApplication' : 'home.apply.btn');
+    apply.textContent = t(applied ? 'shop.seeApplication' : 'home.apply.btn');
+    apply.href = applied ? '#/partner/shop' : '#/partner';
+  }
+  function syncShopNav(r) {
+    var current = r.name === 'browse' ? 'view' : r.name !== 'partner' ? null : r.id === 'import' || (r.id === 'product' && r.sub === 'new') || r.id === 'add' ? 'add' : r.id === 'product' || !r.id ? 'products' : r.id;
+    document.querySelectorAll('[data-shop]').forEach(function (a) {
+      if (a.getAttribute('data-shop') === current) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+  }
 
   // An announcement from the admin (platform settings), shown on every page.
   backend.getConfigCached && CONFIGURED && backend.getConfigCached('platform').then(function (cfg) {
@@ -346,6 +385,12 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   function renderRoute(r, opts) {
     opts = opts || {};
     takeQuery(r);
+    if (isShopAccount() && !kioskSource) {
+      if (r.name === 'shops' || r.name === 'shortlist') r = { name: 'browse', id: null, source: 'own' };
+      else if (r.name === 'browse') r = { name: 'browse', id: null, source: 'own' };
+      if (r.name === 'browse' && location.hash !== '#/frames') history.replaceState(null, '', '#/frames');
+    }
+    syncShopNav(r);
     var same = view.name === r.name && (view.id || null) === (r.id || null) && (view.source || null) === (r.source || null) && (view.sub || null) === (r.sub || null);
     if (same && !opts.force) return;
     var prev = view.name;
@@ -356,7 +401,8 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       setTitle('');
       window.scrollTo(0, 0);
     } else if (r.name === 'browse') {
-      useSource(r.source || defaultSource());
+      if (r.source === 'own') sourceKey = null;   // frames may have just been added
+      useSource(r.source === 'own' ? defaultSource() : r.source || defaultSource());
       setTitle(sourceTitle());
       requestAnimationFrame(function () { window.scrollTo(0, prev && prev !== 'browse' ? catalogScrollY : 0); });
     } else if (r.name === 'detail') {
@@ -3429,6 +3475,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   }
 
   function sourceTitle() {
+    if (sourceKey === 'own') return t(ownNotice ? 'cat.demoTitle' : 'shop.view.title');
     if (sourceKey && sourceKey.indexOf('shop:') === 0) return sourceShop ? sourceShop.name : t('cat.shopFrames');
     if (sourceKey === 'all') return t(allFellBack ? 'cat.demoTitle' : 'cat.allTitle');
     return t('cat.demoTitle');
@@ -3443,7 +3490,32 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
 
   // Where "Frames" and the try-on picker start: the kiosk's shop, else every
   // shop's frames (the demo frames when no database is connected).
-  function defaultSource() { return kioskSource || (CONFIGURED ? 'all' : 'demo'); }
+  function defaultSource() { return kioskSource || (isShopAccount() ? 'own' : CONFIGURED ? 'all' : 'demo'); }
+  var ownNotice = null;        // a shop with nothing to show yet: why it sees the demo frames
+
+  // A shop's own published frames; the demo frames until there are some.
+  function loadOwnFrames(seq) {
+    var id = currentUser.uid;
+    var load = shopApproved() ? backend.getCatalogueIndex(id, 0) : Promise.resolve(null);
+    return load.then(function (idx) {
+      if (seq !== sourceSeq) return null;
+      if (idx && idx.overflow) return backend.listPublicProducts(id, { pageSize: 100 }).then(function (pg) { return pg.items.map(productEntry); });
+      return Object.keys((idx && idx.items) || {}).map(function (pid) { return entryFromItem(pid, idx.items[pid], id); });
+    }).then(function (list) {
+      if (seq !== sourceSeq) return;
+      if (list.length) rememberShop(id, account.shop);
+      list.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+      list.forEach(function (e) { entryMap[e.id] = e; });
+      var status = account.shop ? account.shop.status : null;
+      ownNotice = list.length ? null : shopApproved() ? 'shop.view.empty' : status ? 'shop.view.waiting' : 'shop.view.apply';
+      catalogMode = list.length ? 'index' : 'demo';
+      catalogIndex = list.length ? list : demoEntries();
+      browseTitle.textContent = sourceTitle();
+      if (view.name === 'browse') setTitle(sourceTitle());
+      renderBrowseIntro();
+      afterCatalogLoaded();
+    });
+  }
   var allFellBack = false;     // "Frames" is showing the demo frames because no shop has any yet
 
   // Every approved shop's frames together: the shop list (cached) and one
@@ -3488,6 +3560,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     sourceKey = key;
     sourceShop = null;
     allFellBack = false;
+    ownNotice = null;
     resetCatalogView();
     browseTitle.textContent = sourceTitle();
     renderBrowseIntro();
@@ -3499,6 +3572,16 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       return;
     }
     if (!CONFIGURED) { showCatalogProblem(true); return; }
+    if (key === 'own') {
+      loadOwnFrames(seq).catch(function (e) {
+        if (seq !== sourceSeq) return;
+        console.error('Failed to load your frames', e);
+        catalogIndex = []; catalogLoaded = false;
+        showCatalogProblem(true);
+        updateCatalogNote(0);
+      });
+      return;
+    }
     if (key === 'all') {
       loadAllShops(seq).catch(function (e) {
         if (seq !== sourceSeq) return;
@@ -3625,6 +3708,18 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   // Above the catalogue: what this is (the demo, or which shop and how to reach it).
   function renderBrowseIntro() {
     browseIntro.innerHTML = '';
+    if (sourceKey === 'own') {
+      if (!ownNotice) return;
+      var why = document.createElement('p');
+      why.className = 'demo-note';
+      why.textContent = t(ownNotice);
+      var go = document.createElement('a');
+      go.className = 'btn primary';
+      go.href = ownNotice === 'shop.view.apply' ? '#/partner' : ownNotice === 'shop.view.waiting' ? '#/partner/shop' : '#/partner/add';
+      go.textContent = t(ownNotice === 'shop.view.apply' ? 'home.apply.btn' : ownNotice === 'shop.view.waiting' ? 'shop.seeApplication' : 'shop.nav.add');
+      browseIntro.appendChild(why); browseIntro.appendChild(go);
+      return;
+    }
     if (!sourceKey || sourceKey === 'demo' || sourceKey === 'all') {
       var demo = sourceKey !== 'all' || allFellBack;
       var note = document.createElement('p');
@@ -3731,7 +3826,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       backend: backend, t: t, tn: tn, getLang: getLang, toast: toast, confirmAction: confirmAction,
       navigate: navigate, hashFor: hashFor, currentUser: function () { return currentUser; },
       isAdmin: function () { return account.isAdmin; }, adminChecked: function () { return account.checked; },
-      actingShop: function () { return actingShop; }, setActingShop: setActingShop,
+      actingShop: function () { return actingShop; }, setActingShop: setActingShop, shopChanged: shopChanged,
       tagLabel: tagLabel, frameName: frameName, sizeShort: sizeShort, setTitle: setTitle,
       openPhotoStep: openPhotoStep, previewProduct: previewProduct, productEntry: productEntry,
       forgetProduct: forgetProduct, legacyImport: legacyImport, demoFrames: DEMO_FRAMES, demoName: function (id) { return frameName(entryMap[id]); },

@@ -95,6 +95,9 @@ export async function openBrowser(opts = {}) {
     await context.route('https://www.gstatic.com/firebasejs/*/firebase-firestore.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: fsSrc }));
     await context.route('https://www.gstatic.com/firebasejs/*/firebase-auth.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: authSrc }));
   }
+  // the tests' admin is admin@example.com, and nothing is really emailed
+  await context.route('**/firebase-config.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(ROOT, 'firebase-config.js'), 'utf8').replace(/adminEmail = '[^']*'/, "adminEmail = 'admin@example.com'") }));
+  await context.route('https://formsubmit.co/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"success":"true"}' }));
   await context.route('https://www.gstatic.com/firebasejs/**', (route) => {
     if (opts.fake && /firebase-(firestore|auth)\.js$/.test(route.request().url())) return route.fallback();
     const name = route.request().url().split('/').pop();

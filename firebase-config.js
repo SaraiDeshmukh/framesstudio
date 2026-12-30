@@ -27,3 +27,8 @@ export const imageStore = 'firestore';
 // The site's public address. Shops' QR codes and kiosk links always point
 // here, even when made from a preview or test copy of the site.
 export const siteUrl = 'https://saraideshmukh.github.io/framesstudio/';
+
+// The only account that is shown the admin pages. (The server rules separately
+// require the account to be listed in the `admins` collection.) New shop
+// applications are emailed here too.
+export const adminEmail = 'thesaraideshmukh@gmail.com';

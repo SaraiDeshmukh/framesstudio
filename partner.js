@@ -14,6 +14,7 @@ import {
 import { cleanSize, sizeLabel } from './frame-size.js';
 import { LEGAL_DOCS } from './legal/versions.js';
 import { qrPanel, siteBase } from './qr.js';
+import { adminEmail } from './firebase-config.js';
 import { readPackage, parsePackage, importPackage } from './photo-import.js';
 
 var MATERIALS = ['Acetate', 'Metal', 'Stainless steel', 'Titanium', 'TR90', 'Aluminium', 'Wood', 'Mixed'];
@@ -143,14 +144,14 @@ export function initPartner(root, ctx) {
     ]);
     host.appendChild(head);
     if (st.acting && st.shop) host.appendChild(actingBanner());
-    if (opts && opts.tabs) host.appendChild(tabs());
+    if (opts && opts.tabs && st.acting) host.appendChild(tabs());
     kids.forEach(function (k) { if (k) host.appendChild(k); });
   }
   function tabs() {
-    var items = [['products', 'p.tab.products'], ['qr', 'p.tab.qr'], ['shop', 'p.tab.shop'], ['import', 'p.tab.import']];
+    var items = [['add', 'shop.nav.add'], ['products', 'shop.nav.edit'], ['qr', 'p.tab.qr'], ['shop', 'p.tab.shop']];
     var nav = h('nav', { class: 'dash-tabs', 'aria-label': T('p.tabs') });
     items.forEach(function (it) {
-      var on = st.tab === it[0] || (it[0] === 'products' && st.tab === 'product');
+      var on = st.tab === it[0] || (it[0] === 'products' && st.tab === 'product') || (it[0] === 'add' && st.tab === 'import');
       nav.appendChild(h('a', { class: 'dash-tab' + (on ? ' active' : ''), href: ctx.hashFor({ name: 'partner', id: it[0] }), 'aria-current': on ? 'page' : null, text: T(it[1]) }));
     });
     return nav;
@@ -180,9 +181,11 @@ export function initPartner(root, ctx) {
       }
       var id = st.route.id || 'products';
       if (id === 'product') { st.tab = 'product'; renderProduct(st.route.sub); return; }
-      st.tab = id === 'shop' || id === 'qr' || id === 'import' ? id : 'products';
+      st.tab = id === 'add' || id === 'shop' || id === 'qr' || id === 'import' ? id : 'products';
       if (st.tab === 'shop') renderShop();
       else if (st.tab === 'qr') renderQr();
+      else if (st.tab === 'add') renderAdd();
+      else if (st.tab === 'import' && !st.acting && !canUpload()) renderAdd();
       else if (st.tab === 'import') renderImport();
       else renderProducts();
     }).catch(errorPage);
@@ -265,6 +268,10 @@ export function initPartner(root, ctx) {
   }
 
   // ---------- applying ----------
+  function notifyAdmin(profile) {
+    B.notifyApplication(adminEmail, profile, siteBase() + '#/admin/shops');
+    ctx.shopChanged();
+  }
   function shopFields(shop, priv, opts) {
     shop = shop || {}; priv = priv || {};
     var wrap = h('div', { class: 'form-grid' });
@@ -351,6 +358,7 @@ export function initPartner(root, ctx) {
       if (!legal.ok()) { err.textContent = T('p.apply.mustAccept'); err.classList.add('show'); return; }
       btn.disabled = true;
       B.applyForShop(st.uid, v.profile, stripEmpty(v.priv), st.legal, st.accepted).then(function () {
+        notifyAdmin(v.profile);
         ctx.toast(T('p.apply.sent'));
         reset(); show({});
       }).catch(function (e2) {
@@ -462,9 +470,6 @@ export function initPartner(root, ctx) {
       if (k === 'live') counts.live++; else if (k === 'draft') counts.draft++;
       if (p.tryOn && p.tryOn.status === 'failed') counts.issues++;
     });
-    var max = st.platform && st.platform.maxProductsPerShop;
-    var addBtn = h('button', { type: 'button', class: 'btn primary', text: T('p.products.add'), disabled: !canEdit() || (max && total >= max) ? true : null,
-      onclick: function () { ctx.navigate({ name: 'partner', id: 'product', sub: 'new' }); } });
     var summary = h('p', { class: 'dash-summary' }, [T('p.products.summary', { total: total, live: counts.live, draft: counts.draft }),
       counts.issues ? h('span', { class: 'issue-count', text: ' ' + T('p.products.issues', { n: counts.issues }) }) : null,
       st.tryons ? h('span', { class: 'tryon-count', text: ' · ' + T('p.tryons.summary', { today: st.tryons.today, d30: st.tryons.last30, total: st.tryons.total }) }) : null]);
@@ -478,7 +483,7 @@ export function initPartner(root, ctx) {
       selectEl('pFSort', [['updated', T('p.sort.updated')], ['name', T('p.sort.name')], ['price', T('p.sort.price')], ['tryons', T('p.sort.tryons')]], st.filter.sort, function (e) { st.filter.sort = e.target.value; redrawList(); }, T('cat.sort'))
     ]);
     var listWrap = h('div', { id: 'pList' });
-    page(st.shop.name, [statusBanner(), h('div', { class: 'dash-bar' }, [summary, addBtn]), tools, bulkBar(), listWrap], { tabs: true, sub: T('p.dashboard') });
+    page(st.shop.name, [statusBanner(), h('div', { class: 'dash-bar' }, [summary]), tools, bulkBar(), listWrap], { tabs: true, sub: T('p.dashboard') });
     redrawList();
   }
 
@@ -506,10 +511,7 @@ export function initPartner(root, ctx) {
     if (!(st.products || []).length) {
       wrap.appendChild(h('div', { class: 'empty-state' }, [
         h('h2', { text: T('p.products.emptyTitle') }), h('p', { text: T('p.products.emptyText') }),
-        h('div', { class: 'row center' }, [
-          h('a', { class: 'btn primary', href: ctx.hashFor({ name: 'partner', id: 'product', sub: 'new' }), text: T('p.products.add') }),
-          h('a', { class: 'btn secondary', href: ctx.hashFor({ name: 'partner', id: 'import' }), text: T('p.tab.import') })
-        ])
+        h('div', { class: 'row center' }, [h('a', { class: 'btn primary', href: ctx.hashFor({ name: 'partner', id: 'add' }), text: T('shop.nav.add') })])
       ]));
       return;
     }
@@ -584,7 +586,7 @@ export function initPartner(root, ctx) {
   // ---------- one product: details, photo and try-on, price and GST, publishing ----------
   function renderProduct(id) {
     if (id === 'new') {
-      if (!canEdit()) { ctx.navigate({ name: 'partner', id: 'products' }, { replace: true }); return; }
+      if (!canUpload()) { ctx.navigate({ name: 'partner', id: 'add' }, { replace: true }); return; }
       st.editing = { id: B.newProductId(), shopId: st.uid, name: '', status: 'draft', moderation: { state: 'ok' }, tryOn: { status: 'none' }, tags: { shape: null, color: null, gender: null, rim: null, free: [] } };
       st.editIsNew = true;
       drawProduct();
@@ -906,6 +908,23 @@ export function initPartner(root, ctx) {
     }
   }
 
+  // ---------- adding frames ----------
+  // Shops upload only once approved; the admin can prepare a waiting shop's frames.
+  function canUpload() { return st.acting ? !!canEdit() : shopStatus() === 'approved'; }
+  function renderAdd() {
+    var max = st.platform && st.platform.maxProductsPerShop;
+    var full = max && st.products && st.products.length >= max;
+    var body = canUpload() && !full
+      ? [h('p', { class: 'lede', text: T('shop.add.lede') }), h('div', { class: 'shop-actions' }, [
+        h('a', { class: 'btn primary large', href: ctx.hashFor({ name: 'partner', id: 'product', sub: 'new' }), text: T('p.products.add') }),
+        h('a', { class: 'btn secondary large', href: ctx.hashFor({ name: 'partner', id: 'import' }), text: T('shop.add.import') })
+      ])]
+      : [h('p', { class: 'lede', text: T(full ? 'shop.add.full' : 'shop.add.locked') }), h('div', { class: 'shop-actions' }, [
+        h('a', { class: 'btn primary', href: ctx.hashFor({ name: 'partner', id: 'shop' }), text: T('shop.seeApplication') })
+      ])];
+    page(T('shop.nav.add'), [statusBanner()].concat(body), { tabs: true, sub: st.shop.name });
+  }
+
   // ---------- the QR code for customers ----------
   function renderQr() {
     var s = st.shop;
@@ -937,6 +956,7 @@ export function initPartner(root, ctx) {
       if (showFieldErrors(shopProblems(v.profile).concat(shopPrivateProblems(v.priv)), SHOP_FIELD_IDS)) return;
       btn.disabled = true;
       B.updateShop(st.uid, v.profile, stripEmpty(v.priv), !!st.priv, rejected).then(function () {
+        if (rejected) notifyAdmin(v.profile);
         ctx.toast(T(rejected ? 'p.apply.sent' : 'p.saved'));
         reset(); show({ id: 'shop' });
       }).catch(function (e2) { console.error(e2); err.textContent = T('p.saveFailed'); err.classList.add('show'); }).then(function () { btn.disabled = false; });

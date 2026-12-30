@@ -152,7 +152,8 @@ test('a price added later in the dashboard shows up for customers', async () => 
   await page.selectOption('#fRateSel', '5');
   await page.check('#fConfirm');
   await page.click('.save-bar button[type="submit"]');
-  await page.waitForFunction(() => /Saved/.test(document.body.textContent), null, { timeout: 20000 });
+  await page.waitForFunction((key) => !!(window.__fakeStore.get(key) || {}).pricing, 'products/' + id, { timeout: 20000 });
+  await page.waitForTimeout(500);
   const store = await dump(page);
   const p = store['products/' + id];
   assert.equal(p.pricing.pricePaise, 249900);

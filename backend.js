@@ -214,6 +214,17 @@ export function listApprovedShops(max, opts) {
 
 // The application: acceptances (if not yet given), the public profile and the
 // private details, in one batch so they stand or fall together.
+// Emails the admin that a shop has applied, through formsubmit.co (no server
+// needed). Only the shop's name and city are sent. A failure never blocks the
+// application itself.
+export function notifyApplication(adminEmail, shop, link) {
+  return fetch('https://formsubmit.co/ajax/' + encodeURIComponent(adminEmail), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ _subject: 'New shop application: ' + shop.name, _captcha: 'false', Shop: shop.name, City: shop.city, Review: link })
+  }).catch(function (e) { console.warn('Could not email the admin about the application', e); });
+}
+
 export function applyForShop(uid, profile, priv, legal, alreadyAccepted) {
   var b = writeBatch(db);
   var toAccept = missingAcceptances(alreadyAccepted || {}, legal);

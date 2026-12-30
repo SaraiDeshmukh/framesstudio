@@ -43,9 +43,12 @@ for (const [who, list] of Object.entries(PAGES)) {
       assert.ok(r.page <= r.vw && !r.out.length, path + ' is ' + r.page + ' px wide: ' + r.out.join(', '));
       if (path.startsWith('#') && !/qr=1/.test(path)) {
         // the main links are all on screen, each on one line
-        for (const id of ['tabTryOnBtn', 'tabBrowseBtn', 'tabShopsBtn', 'tabShortlistBtn']) {
-          const b = await page.locator('#' + id).boundingBox();
-          assert.ok(b && b.x >= 0 && b.x + b.width <= 360 && b.height <= 48, path + ': ' + id + ' ' + JSON.stringify(b));
+        const shopAccount = who !== 'guest' && who !== 'admin';
+        const links = page.locator(shopAccount ? '#shopNav .nav-link' : '#mainNav .nav-link:visible');
+        assert.equal(await links.count(), shopAccount ? 5 : 4, path);
+        for (const link of await links.all()) {
+          const b = await link.boundingBox();
+          assert.ok(b && b.x >= 0 && b.x + b.width <= 360 && b.height <= 48, path + ': ' + (await link.textContent()) + ' ' + JSON.stringify(b));
         }
       }
       await page.close();
