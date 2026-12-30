@@ -23,7 +23,7 @@ var visionModule = null, rendererModule = null, extractModule = null, partnerMod
 function loadVision() { return visionModule || (visionModule = import(MEDIAPIPE_URL).catch(function (e) { visionModule = null; throw e; })); }
 function loadRenderer() { return rendererModule || (rendererModule = import('./ar-renderer.js').catch(function (e) { rendererModule = null; throw e; })); }
 function loadExtract() { return extractModule || (extractModule = import('./frame-extract.js').catch(function (e) { extractModule = null; throw e; })); }
-function loadPartner() { return partnerModule || (partnerModule = import('./partner.js?v=4').catch(function (e) { partnerModule = null; throw e; })); }
+function loadPartner() { return partnerModule || (partnerModule = import('./partner.js?v=5').catch(function (e) { partnerModule = null; throw e; })); }
 function loadAdmin() { return adminModule || (adminModule = import('./admin.js?v=3').catch(function (e) { adminModule = null; throw e; })); }
 function createTryOnRenderer() { return loadRenderer().then(function (m) { return m.createTryOnRenderer(); }); }
 
@@ -170,6 +170,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     document.body.classList.toggle('shop-account', shop);
     document.getElementById('shopNav').hidden = !shop;
     document.getElementById('homeShopsBtn').hidden = shop;
+    document.getElementById('homeSignInBtn').hidden = backend.isRealUser(currentUser);
     var signedIn = backend.isRealUser(currentUser);
     document.getElementById('homePartner').hidden = signedIn && (!shop || shopApproved());
     var apply = document.getElementById('homeApplyBtn');
@@ -179,7 +180,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     apply.href = applied ? '#/partner/shop' : '#/partner';
   }
   function syncShopNav(r) {
-    var current = r.name === 'browse' ? 'view' : r.name !== 'partner' ? null : r.id === 'import' || (r.id === 'product' && r.sub === 'new') || r.id === 'add' ? 'add' : r.id === 'product' || !r.id ? 'products' : r.id;
+    var current = r.name === 'browse' ? (r.source === 'demo' ? null : 'view') : r.name !== 'partner' ? null : r.id === 'import' || (r.id === 'product' && r.sub === 'new') || r.id === 'add' ? 'add' : r.id === 'product' ? 'products' : r.id || 'add';
     document.querySelectorAll('[data-shop]').forEach(function (a) {
       if (a.getAttribute('data-shop') === current) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
@@ -387,8 +388,8 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     takeQuery(r);
     if (isShopAccount() && !kioskSource) {
       if (r.name === 'shops' || r.name === 'shortlist') r = { name: 'browse', id: null, source: 'own' };
-      else if (r.name === 'browse') r = { name: 'browse', id: null, source: 'own' };
-      if (r.name === 'browse' && location.hash !== '#/frames') history.replaceState(null, '', '#/frames');
+      else if (r.name === 'browse' && r.source !== 'demo') r = { name: 'browse', id: null, source: 'own' };
+      if (r.name === 'browse' && r.source === 'own' && location.hash !== '#/frames') history.replaceState(null, '', '#/frames');
     }
     syncShopNav(r);
     var same = view.name === r.name && (view.id || null) === (r.id || null) && (view.source || null) === (r.source || null) && (view.sub || null) === (r.sub || null);
@@ -3475,7 +3476,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   }
 
   function sourceTitle() {
-    if (sourceKey === 'own') return t(ownNotice ? 'cat.demoTitle' : 'shop.view.title');
+    if (sourceKey === 'own') return t('shop.view.title');
     if (sourceKey && sourceKey.indexOf('shop:') === 0) return sourceShop ? sourceShop.name : t('cat.shopFrames');
     if (sourceKey === 'all') return t(allFellBack ? 'cat.demoTitle' : 'cat.allTitle');
     return t('cat.demoTitle');
@@ -3491,23 +3492,31 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   // Where "Frames" and the try-on picker start: the kiosk's shop, else every
   // shop's frames (the demo frames when no database is connected).
   function defaultSource() { return kioskSource || (isShopAccount() ? 'own' : CONFIGURED ? 'all' : 'demo'); }
-  var ownNotice = null;        // a shop with nothing to show yet: why it sees the demo frames
+  var ownNotice = null;        // what a shop should know about the list on "View frames"
+  var ownReady = false;        // its own frames have been looked up
 
-  // A shop's own published frames; the demo frames until there are some.
+  // A shop's own frames: the published ones once it is approved, otherwise all
+  // it has added (only it can see those). The demo frames until there are some.
   function loadOwnFrames(seq) {
     var id = currentUser.uid;
     var load = shopApproved() ? backend.getCatalogueIndex(id, 0) : Promise.resolve(null);
     return load.then(function (idx) {
       if (seq !== sourceSeq) return null;
-      if (idx && idx.overflow) return backend.listPublicProducts(id, { pageSize: 100 }).then(function (pg) { return pg.items.map(productEntry); });
-      return Object.keys((idx && idx.items) || {}).map(function (pid) { return entryFromItem(pid, idx.items[pid], id); });
+      var published = idx && idx.overflow ? backend.listPublicProducts(id, { pageSize: 100 }).then(function (pg) { return pg.items.map(productEntry); })
+        : Promise.resolve(Object.keys((idx && idx.items) || {}).map(function (pid) { return entryFromItem(pid, idx.items[pid], id); }));
+      return published.then(function (list) {
+        if (list.length || !account.shop) return list;
+        return backend.loadAllMyProducts(id, 5000).then(function (all) {
+          return all.filter(function (p) { return p.status !== 'archived'; }).map(productEntry);
+        });
+      });
     }).then(function (list) {
       if (seq !== sourceSeq) return;
       if (list.length) rememberShop(id, account.shop);
       list.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
       list.forEach(function (e) { entryMap[e.id] = e; });
-      var status = account.shop ? account.shop.status : null;
-      ownNotice = list.length ? null : shopApproved() ? 'shop.view.empty' : status ? 'shop.view.waiting' : 'shop.view.apply';
+      ownReady = true;
+      ownNotice = !account.shop ? 'shop.view.apply' : !list.length ? 'shop.view.empty' : shopApproved() ? null : 'shop.view.private';
       catalogMode = list.length ? 'index' : 'demo';
       catalogIndex = list.length ? list : demoEntries();
       browseTitle.textContent = sourceTitle();
@@ -3561,6 +3570,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     sourceShop = null;
     allFellBack = false;
     ownNotice = null;
+    ownReady = false;
     resetCatalogView();
     browseTitle.textContent = sourceTitle();
     renderBrowseIntro();
@@ -3709,15 +3719,20 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   function renderBrowseIntro() {
     browseIntro.innerHTML = '';
     if (sourceKey === 'own') {
-      if (!ownNotice) return;
-      var why = document.createElement('p');
-      why.className = 'demo-note';
-      why.textContent = t(ownNotice);
+      if (!ownReady) return;
+      if (ownNotice) {
+        var why = document.createElement('p');
+        why.className = 'demo-note';
+        why.textContent = t(ownNotice);
+        browseIntro.appendChild(why);
+      }
+      // nothing of their own yet: how to get there; otherwise the demo frames
+      var mine = ownNotice !== 'shop.view.empty' && ownNotice !== 'shop.view.apply';
       var go = document.createElement('a');
-      go.className = 'btn primary';
-      go.href = ownNotice === 'shop.view.apply' ? '#/partner' : ownNotice === 'shop.view.waiting' ? '#/partner/shop' : '#/partner/add';
-      go.textContent = t(ownNotice === 'shop.view.apply' ? 'home.apply.btn' : ownNotice === 'shop.view.waiting' ? 'shop.seeApplication' : 'shop.nav.add');
-      browseIntro.appendChild(why); browseIntro.appendChild(go);
+      go.className = mine ? 'btn secondary' : 'btn primary';
+      go.href = mine ? '#/demo' : ownNotice === 'shop.view.apply' ? '#/partner' : '#/partner/add';
+      go.textContent = t(mine ? 'cat.seeDemo' : ownNotice === 'shop.view.apply' ? 'home.apply.btn' : 'shop.nav.add');
+      browseIntro.appendChild(go);
       return;
     }
     if (!sourceKey || sourceKey === 'demo' || sourceKey === 'all') {
@@ -3731,7 +3746,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
         var other = document.createElement('a');
         other.className = 'link-more source-switch';
         other.href = demo ? '#/frames' : '#/demo';
-        other.textContent = t(demo ? 'cat.moreOptions' : 'cat.seeDemo');
+        other.textContent = t(!demo ? 'cat.seeDemo' : isShopAccount() ? 'shop.view.back' : 'cat.moreOptions');
         browseIntro.appendChild(other);
       }
       return;

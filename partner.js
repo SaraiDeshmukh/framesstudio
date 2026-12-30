@@ -35,9 +35,14 @@ function h(tag, attrs, kids) {
   (kids || []).forEach(function (c) { if (c == null || c === false) return; el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
   return el;
 }
+// `optional` is true (optional), a translation key saying when it is required, or false.
+function tag(optional, T) {
+  if (!optional) return null;
+  return optional === true ? h('span', { class: 'optional', text: T('common.optional') }) : h('span', { class: optional === 'common.optional' ? 'optional' : 'required-tag', text: T(optional) });
+}
 function field(id, label, input, hint, optional, T) {
   return h('div', { class: 'field' }, [
-    h('label', { for: id }, [label, optional ? h('span', { class: 'optional', text: T('common.optional') }) : null]),
+    h('label', { for: id }, [label, tag(optional, T)]),
     input,
     hint ? h('p', { class: 'hint', id: id + 'Hint', text: hint }) : null,
     h('p', { class: 'field-error', id: id + 'Err', role: 'alert' })
@@ -179,7 +184,7 @@ export function initPartner(root, ctx) {
         var missing = st.legal ? B.missingAcceptances(st.accepted, st.legal) : [];
         if (missing.length) { renderAccept(missing); return; }
       }
-      var id = st.route.id || 'products';
+      var id = st.route.id || (st.acting ? 'products' : 'add');
       if (id === 'product') { st.tab = 'product'; renderProduct(st.route.sub); return; }
       st.tab = id === 'add' || id === 'shop' || id === 'qr' || id === 'import' ? id : 'products';
       if (st.tab === 'shop') renderShop();
@@ -483,7 +488,7 @@ export function initPartner(root, ctx) {
       selectEl('pFSort', [['updated', T('p.sort.updated')], ['name', T('p.sort.name')], ['price', T('p.sort.price')], ['tryons', T('p.sort.tryons')]], st.filter.sort, function (e) { st.filter.sort = e.target.value; redrawList(); }, T('cat.sort'))
     ]);
     var listWrap = h('div', { id: 'pList' });
-    page(st.shop.name, [statusBanner(), h('div', { class: 'dash-bar' }, [summary]), tools, bulkBar(), listWrap], { tabs: true, sub: T('p.dashboard') });
+    page(st.shop.name, [statusBanner(), h('p', { class: 'lede', text: T('shop.edit.lede') }), h('div', { class: 'dash-bar' }, [summary]), tools, bulkBar(), listWrap], { tabs: true, sub: T('p.dashboard') });
     redrawList();
   }
 
@@ -629,7 +634,7 @@ export function initPartner(root, ctx) {
     // 1. details
     var s1 = h('fieldset', { class: 'form-section', disabled: locked ? true : null }, [h('legend', { text: '1. ' + T('p.step.details') })]);
     var g = h('div', { class: 'form-grid' });
-    g.appendChild(field('fName', T('p.f.name'), inputEl('fName', p.name, { maxlength: String(LIMITS.name) }), T('p.f.nameHint'), false, T));
+    g.appendChild(field('fName', T('p.f.name'), inputEl('fName', p.name, { maxlength: String(LIMITS.name) }), T('p.f.nameHint'), 'common.required', T));
     g.appendChild(field('fSku', T('p.f.sku'), inputEl('fSku', p.sku, { maxlength: String(LIMITS.sku) }), T('p.f.skuHint'), true, T));
     g.appendChild(field('fBrand', T('p.f.brand'), inputEl('fBrand', p.brand, { maxlength: String(LIMITS.brand) }), null, true, T));
     g.appendChild(field('fType', T('attr.type'), selectEl('fType', [['', T('p.f.choose')]].concat(FRAME_TYPES.map(function (x) { return [x, T('ftype.' + x)]; })), p.frameType || '', null, T('attr.type')), null, true, T));
@@ -676,7 +681,7 @@ export function initPartner(root, ctx) {
     form.appendChild(s1);
 
     // 2. photo and try-on
-    var s2 = h('fieldset', { class: 'form-section', disabled: locked ? true : null }, [h('legend', { text: '2. ' + T('p.step.photo') })]);
+    var s2 = h('fieldset', { class: 'form-section', disabled: locked ? true : null }, [h('legend', null, ['2. ' + T('p.step.photo') + ' ', tag('p.tag.photo', T)])]);
     var im = p.images || {}, tr = p.tryOn || {};
     var media = h('div', { class: 'photo-status' });
     if (im.thumb && im.thumb.url) media.appendChild(h('img', { src: im.thumb.url, alt: '', width: '140', height: '140' }));
@@ -706,22 +711,22 @@ export function initPartner(root, ctx) {
     form.appendChild(s2);
 
     // 3. price and GST
-    var s3 = h('fieldset', { class: 'form-section', disabled: locked ? true : null }, [h('legend', { text: '3. ' + T('p.step.price') })]);
+    var s3 = h('fieldset', { class: 'form-section', disabled: locked ? true : null }, [h('legend', null, ['3. ' + T('p.step.price')])]);
     var price = inputEl('fPrice', pr.pricePaise != null ? paiseToInput(pr.pricePaise) : '', { inputmode: 'decimal', placeholder: '2499' });
     var priceWrap = h('div', { class: 'money' }, [h('span', { class: 'money-sym', 'aria-hidden': 'true', text: '₹' }), price]);
-    s3.appendChild(field('fPrice', T('p.price.price'), priceWrap, T('p.price.priceHint'), false, T));
+    s3.appendChild(field('fPrice', T('p.price.price'), priceWrap, T('p.price.priceHint'), true, T));
     var modeName = 'fTaxMode';
     var modes = h('div', { class: 'radio-set', role: 'radiogroup', 'aria-labelledby': 'fTaxModeLabel' });
     ['inclusive', 'exclusive', 'none'].forEach(function (m) {
       var r = h('input', { type: 'radio', name: modeName, value: m, id: 'fTax_' + m, checked: pr.taxMode === m ? true : null });
       modes.appendChild(h('label', { class: 'check-row', for: 'fTax_' + m }, [r, h('span', null, [h('strong', { text: T('p.tax.' + m) }), h('span', { class: 'hint block', text: T('p.tax.' + m + 'Hint') })])]));
     });
-    s3.appendChild(h('div', { class: 'field' }, [h('span', { class: 'field-label', id: 'fTaxModeLabel', text: T('p.tax.treatment') }), modes, h('p', { class: 'field-error', id: 'fTaxModeErr', role: 'alert' })]));
+    s3.appendChild(h('div', { class: 'field' }, [h('span', { class: 'field-label', id: 'fTaxModeLabel' }, [T('p.tax.treatment') + ' ', tag('p.tag.ifPrice', T)]), modes, h('p', { class: 'field-error', id: 'fTaxModeErr', role: 'alert' })]));
     var rateSel = selectEl('fRateSel', [['', T('p.f.choose')]].concat(COMMON_GST_RATES.map(function (r) { return [String(r), formatRate(r)]; })).concat([['other', T('p.tax.otherRate')]]),
       pr.taxRate == null ? '' : COMMON_GST_RATES.indexOf(pr.taxRate) !== -1 ? String(pr.taxRate) : 'other', null, T('p.tax.rate'));
     var rateOther = inputEl('fRate', pr.taxRate != null && COMMON_GST_RATES.indexOf(pr.taxRate) === -1 ? String(pr.taxRate) : '', { inputmode: 'decimal', placeholder: '12', 'aria-label': T('p.tax.otherRate') });
     var rateBox = h('div', { class: 'field', id: 'fRateBox' }, [
-      h('label', { for: 'fRateSel', text: T('p.tax.rate') }),
+      h('label', { for: 'fRateSel' }, [T('p.tax.rate') + ' ', tag('p.tag.ifGst', T)]),
       h('div', { class: 'row' }, [rateSel, h('span', { class: 'rate-other' }, [rateOther, ' %'])]),
       h('p', { class: 'hint', text: T('p.tax.rateHint') }),
       h('p', { class: 'field-error', id: 'fRateErr', role: 'alert' })
@@ -733,12 +738,12 @@ export function initPartner(root, ctx) {
     var breakdown = h('div', { class: 'price-preview', 'aria-live': 'polite' });
     s3.appendChild(breakdown);
     var confirm = h('input', { type: 'checkbox', id: 'fConfirm', checked: pr.confirmed ? true : null });
-    s3.appendChild(h('label', { class: 'check-row confirm-row' }, [confirm, h('span', { text: T('p.price.confirm') })]));
+    s3.appendChild(h('label', { class: 'check-row confirm-row' }, [confirm, h('span', null, [T('p.price.confirm') + ' ', tag('p.tag.ifPrice', T)])]));
     s3.appendChild(h('p', { class: 'hint', text: T('p.price.responsibility') }));
     s3.appendChild(h('p', { class: 'field-error', id: 'fConfirmErr', role: 'alert' }));
     if (p.priceUpdatedMs) s3.appendChild(h('p', { class: 'fine', text: T('p.price.updated', { date: fmtDate(p.priceUpdatedMs, lang()) }) }));
     var avail = selectEl('fAvail', [['', T('p.f.choose')]].concat(AVAILABILITY.map(function (a) { return [a, T('avail.' + a)]; })), p.availability || '', null, T('p.f.avail'));
-    s3.appendChild(field('fAvail', T('p.f.avail'), avail, null, false, T));
+    s3.appendChild(field('fAvail', T('p.f.avail'), avail, null, 'common.required', T));
     form.appendChild(s3);
 
     function readPricing() {
@@ -840,7 +845,7 @@ export function initPartner(root, ctx) {
     form.appendChild(bar);
 
     var title = st.editIsNew ? T('p.product.new') : (p.name || T('partner.untitled'));
-    var head = [statusBanner()];
+    var head = [statusBanner(), h('p', { class: 'lede', text: T(st.editIsNew ? 'shop.new.lede' : 'shop.one.lede') })];
     if (p.moderation && p.moderation.state === 'suspended') head.push(h('div', { class: 'message error', role: 'status', text: T('p.product.suspended', { reason: p.moderation.reason || T('p.product.noReason') }) }));
     page(title, head.concat([form]), { tabs: true });
 
@@ -909,19 +914,17 @@ export function initPartner(root, ctx) {
   }
 
   // ---------- adding frames ----------
-  // Shops upload only once approved; the admin can prepare a waiting shop's frames.
-  function canUpload() { return st.acting ? !!canEdit() : shopStatus() === 'approved'; }
+  // Shops add frames as soon as they have applied; customers see nothing until approval.
+  function canUpload() { return !!canEdit(); }
   function renderAdd() {
     var max = st.platform && st.platform.maxProductsPerShop;
     var full = max && st.products && st.products.length >= max;
     var body = canUpload() && !full
-      ? [h('p', { class: 'lede', text: T('shop.add.lede') }), h('div', { class: 'shop-actions' }, [
+      ? [h('p', { class: 'lede', text: T('shop.add.lede') }), h('ol', { class: 'add-steps' }, ['shop.add.s1', 'shop.add.s2', 'shop.add.s3', 'shop.add.s4'].map(function (k) { return h('li', { text: T(k) }); })), h('div', { class: 'shop-actions' }, [
         h('a', { class: 'btn primary large', href: ctx.hashFor({ name: 'partner', id: 'product', sub: 'new' }), text: T('p.products.add') }),
         h('a', { class: 'btn secondary large', href: ctx.hashFor({ name: 'partner', id: 'import' }), text: T('shop.add.import') })
       ])]
-      : [h('p', { class: 'lede', text: T(full ? 'shop.add.full' : 'shop.add.locked') }), h('div', { class: 'shop-actions' }, [
-        h('a', { class: 'btn primary', href: ctx.hashFor({ name: 'partner', id: 'shop' }), text: T('shop.seeApplication') })
-      ])];
+      : [h('p', { class: 'lede', text: T(full ? 'shop.add.full' : 'shop.add.locked') })];
     page(T('shop.nav.add'), [statusBanner()].concat(body), { tabs: true, sub: st.shop.name });
   }
 
@@ -930,7 +933,8 @@ export function initPartner(root, ctx) {
     var s = st.shop;
     var approved = s.status === 'approved';
     var qr = approved ? qrPanel(s, T, ctx.toast)
-      : h('section', { class: 'panel' }, [h('h2', { class: 'panel-title', text: T('qr.title') }), h('p', { class: 'hint', text: T('qr.afterApproval') })]);
+      : h('section', { class: 'panel' }, [h('h2', { class: 'panel-title', text: T('qr.title') }), h('p', { class: 'hint', text: T('qr.afterApproval') }),
+        st.acting ? null : h('a', { class: 'btn primary', href: ctx.hashFor({ name: 'partner', id: 'shop' }), text: T('shop.seeApplication') })]);
     var kiosk = approved && !st.acting ? h('div', { class: 'panel' }, [
       h('h2', { class: 'panel-title', text: T('p.kiosk.title') }),
       h('p', { class: 'hint', text: T('p.kiosk.text') }),
@@ -1042,6 +1046,7 @@ export function initPartner(root, ctx) {
     var csvPanel = h('section', { class: 'panel' }, [
       h('h2', { class: 'panel-title', text: T('p.csv.title') }),
       h('p', { class: 'hint', text: T('p.csv.text') }),
+      h('p', { class: 'hint', text: T('shop.import.required') }),
       h('p', { class: 'hint mono small', text: CSV_COLUMNS.join(', ') }),
       h('p', { class: 'hint', text: T('p.csv.taxNote') }),
       h('div', { class: 'row' }, [tmpl, h('label', { class: 'btn primary small file-btn' }, [T('p.csv.choose'), file])]),

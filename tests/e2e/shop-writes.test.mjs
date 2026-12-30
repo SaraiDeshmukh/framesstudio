@@ -189,7 +189,7 @@ test('the dashboard reads all products once, then only what changed', async () =
 
 test('the shop dashboard opens and lists its frames with their pictures', async () => {
   const { browser, page, errors } = await shopPage();
-  await page.goto(origin + '/#/partner');
+  await page.goto(origin + '/#/partner/products');
   await page.waitForSelector('#partnerRoot img', { timeout: 20000 });
   const imgs = await page.locator('#partnerRoot img').count();
   assert.ok(imgs >= 10, 'thumbnails shown: ' + imgs);

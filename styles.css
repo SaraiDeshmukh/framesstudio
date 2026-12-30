@@ -903,3 +903,5 @@ body.shop-account #mainNav, body.shop-account .heart-btn, body.shop-account #pic
 #browseIntro .demo-note + .btn { margin: 0 0 16px; }
 @media (max-width: 1000px) { .header-inner .shop-nav { height: auto; } .shop-nav .nav-link { min-height: 40px; display: flex; align-items: center; } }
 @media (max-width: 600px) { .header-inner .shop-nav { justify-content: space-between; gap: 0 4px; } .shop-nav .nav-link { padding: 0 6px; font-size: var(--text-s); } }
+.required-tag { font-weight: 400; font-size: var(--text-s); color: var(--ink-2, #555); margin-left: 4px; }
+.add-steps { margin: 0 0 20px; padding-left: 20px; max-width: 70ch; line-height: 1.6; }

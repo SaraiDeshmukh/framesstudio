@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Devanagari:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=10">
+<link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
   <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
@@ -43,7 +43,7 @@
         <a class="nav-link" data-shop="add" href="#/partner/add" data-i18n="shop.nav.add">Add frames</a>
         <a class="nav-link" data-shop="view" href="#/frames" data-i18n="shop.nav.view">View frames</a>
         <a class="nav-link" data-shop="products" href="#/partner/products" data-i18n="shop.nav.edit">Edit frames</a>
-        <a class="nav-link" data-shop="qr" href="#/partner/qr" data-i18n="p.tab.qr">QR code</a>
+        <a class="nav-link" data-shop="qr" href="#/partner/qr" data-i18n="p.tab.qr">Shop link</a>
         <a class="nav-link" data-shop="shop" href="#/partner/shop" data-i18n="p.tab.shop">Shop profile</a>
       </nav>
       <div class="account-wrap" id="accountWrap">
@@ -57,7 +57,7 @@
         </button>
         <div class="account-menu" id="accountMenu" hidden>
           <p class="account-who"><span data-i18n="acct.signedInAs">Signed in as</span> <strong id="userEmailLabel"></strong></p>
-          <a class="menu-item" href="#/partner" id="menuDashboard" data-i18n="acct.dashboard">Shop dashboard</a>
+          <a class="menu-item" href="#/frames" id="menuDashboard" data-i18n="acct.dashboard">Shop dashboard</a>
           <a class="menu-item" href="#/admin" id="menuAdmin" data-i18n="acct.admin" hidden>Admin</a>
           <button class="menu-item" type="button" id="signOutBtn" data-i18n="acct.signOut">Sign out</button>
         </div>
@@ -84,6 +84,7 @@
                 <span data-i18n="home.tryBtn">Try virtual eyewear</span>
               </a>
               <a class="btn secondary large" id="homeShopsBtn" href="#/shops" data-i18n="home.shopsBtn">Find a shop</a>
+              <a class="btn secondary large" id="homeSignInBtn" href="#/partner" data-i18n="home.signInBtn">Shop sign in</a>
             </div>
           </div>
           <div class="home-hero-media" aria-hidden="true"><img id="homeHeroImg" src="demo/demo-tortoise-catseye/cutout.png" alt="" width="898" height="334"></div>
@@ -104,14 +105,14 @@
           <ol class="how-steps">
             <li><strong data-i18n="home.apply.1t">Create an account</strong><span data-i18n="home.apply.1">Sign up with your email and confirm it from the link we send.</span></li>
             <li><strong data-i18n="home.apply.2t">Fill in your shop details</strong><span data-i18n="home.apply.2">Add your shop's name, city and contacts, and accept the partner terms.</span></li>
-            <li><strong data-i18n="home.apply.3t">Wait for approval</strong><span data-i18n="home.apply.3">We review your application. You can upload frames once it is approved.</span></li>
+            <li><strong data-i18n="home.apply.3t">Wait for approval</strong><span data-i18n="home.apply.3">You can add frames while you wait. Your shop appears after approval.</span></li>
           </ol>
-          <h3 class="home-sub" data-i18n="home.can.title">What you can do after approval</h3>
+          <h3 class="home-sub" data-i18n="home.can.title">What you can do</h3>
           <ul class="home-can">
             <li data-i18n="home.can.1">Upload frames from ordinary phone photos, or import many at once.</li>
             <li data-i18n="home.can.2">Set prices with GST and mark what is in stock.</li>
             <li data-i18n="home.can.3">Let customers try your frames on from your shop screen or their phone.</li>
-            <li data-i18n="home.can.4">Print a QR code for your counter and see how often each frame is tried on.</li>
+            <li data-i18n="home.can.4">After approval: get your shop link and QR code, and see how often frames are tried on.</li>
           </ul>
           <a class="btn primary large" id="homeApplyBtn" href="#/partner" data-i18n="home.apply.btn">Apply now</a>
         </section>
@@ -575,6 +576,6 @@ Use your camera or upload a photo of a frame.</div>
 
   <div class="toast-region" id="toastRegion" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=13"></script>
+  <script type="module" src="app.js?v=14"></script>
 </body>
 </html>

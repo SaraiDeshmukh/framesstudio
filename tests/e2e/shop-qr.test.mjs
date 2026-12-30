@@ -104,7 +104,7 @@ test('a shop waiting for approval is told its QR code comes after approval', asy
   page.setDefaultTimeout(20000);
   const errors = collectErrors(page);
   await page.goto(origin + '/#/partner/qr');
-  await page.waitForFunction(() => /once your shop is approved/.test(document.getElementById('partnerRoot').textContent));
+  await page.waitForFunction(() => /after your shop is approved/.test(document.getElementById('partnerRoot').textContent));
   assert.equal(await page.locator('.qr-panel').count(), 0);
   assert.deepEqual(errors, []);
   await browser.close();
