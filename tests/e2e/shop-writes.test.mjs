@@ -248,6 +248,33 @@ test('a shop photographs a frame: it is cut out, saved to Firestore and tried on
   await page.waitForSelector('#addContent:not([hidden])');
   await page.setInputFiles('#frameFileInputEl', fixture);
   await page.waitForFunction(() => !document.getElementById('addToLibraryBtn').disabled, null, { timeout: 60000 });
+  // one automatic method only, and the guide says how to fix mistakes by hand
+  assert.equal(await page.locator('#bgModeToggle, #autoFallbackBtn').count(), 0);
+  assert.match(await page.locator('#photoGuide').textContent(), /Fixing mistakes by hand/);
+  // erase a stroke across the frame, then undo it
+  const solid = () => page.evaluate(() => document.getElementById('frameCalibCanvas').toDataURL());
+  const before = await solid();
+  assert.equal(await page.isVisible('#brushSize'), false);
+  await page.click('#eraseSpotBtn');
+  await page.fill('#brushSize', '20');
+  await page.locator('#frameCalibCanvas').scrollIntoViewIfNeeded();
+  const box = await page.locator('#frameCalibCanvas').boundingBox();
+  await page.mouse.move(box.x + box.width * 0.1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.9, box.y + box.height / 2, { steps: 20 });
+  await page.mouse.up();
+  assert.equal((await page.locator('#frameCalibCanvas').boundingBox()).y, box.y, 'the picture stays put while brushing');
+  assert.equal(await page.evaluate(() => {
+    const c = document.getElementById('frameCalibCanvas');
+    const d = window.__fakeStore && c.getContext('2d').getImageData(0, Math.round(c.height / 2), c.width, 1).data;
+    let dark = 0;
+    for (let x = Math.round(c.width * 0.15); x < c.width * 0.85; x++) if (d[x * 4] + d[x * 4 + 1] + d[x * 4 + 2] < 250) dark++;
+    return dark;
+  }), 0, 'nothing of the frame is left along the stroke');
+  assert.notEqual(await solid(), before, 'the brush erased part of the cut-out');
+  await page.click('#undoToolBtn');
+  assert.equal(await solid(), before, 'undo brings it back');
+  await page.click('#eraseSpotBtn');
   await page.click('#addToLibraryBtn');
   // a "please check" confirmation may appear for a doubtful extraction
   const ok = page.locator('.confirm-dialog .btn.primary, dialog .btn.primary').first();

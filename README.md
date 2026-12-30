@@ -98,7 +98,7 @@ In the shop dashboard, **Add a frame → Add photo** takes an ordinary phone pho
 6. **Add to library** saves the processed cut-out, the fitting metadata and the original photo against a new product id. A result with a serious problem (frame cut off by the photo edge, very lopsided photo) is never saved silently: saving asks first.
 7. **Regenerate later** — the shop dashboard → the frame → **Replace photo** → **Re-process the original photo** (with different settings) or upload a better photo of the same frame. It is saved against the same product id; tags and size stay.
 
-The older one-click **Simple removal** (for photos already on a plain light background) is still there, and is used automatically for temple photos.
+Frame photos are always processed automatically; mistakes are fixed by hand with the **Erase** and **Restore** brushes (adjustable size, with Undo), which the on-page photo guide explains. If a frame isn't recognised, the plain background is taken off and the rest is brushed by hand. Temple (side) photos only need the plain background removed.
 
 ### What is extracted
 

@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Devanagari:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=11">
+<link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
   <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
@@ -395,19 +395,7 @@
         </div>
         <p class="hint" id="sideTargetHint" style="display:none" data-i18n="add.sideHint">Photograph one temple (arm) from the side: open the frame, lay it on its side or hold it so the temple is flat and faces the camera straight-on, hinge on the left. The same background tips apply. This replaces the generated temple in the 3D try-on.</p>
         <h2 class="section-title" id="framePhotoLabel">Frame photo</h2>
-        <div class="segmented" id="bgModeToggle" role="group" aria-label="How to remove the background" data-i18n-attr="aria-label:add.mode.label">
-          <button class="seg-btn active" id="bgModeAutoBtn" type="button" data-i18n="add.mode.auto">Automatic</button>
-          <button class="seg-btn" id="bgModeSingleBtn" type="button" data-i18n="add.mode.simple">Simple removal</button>
-          <button class="seg-btn" id="bgModeTwoShotBtn" type="button" data-i18n="add.mode.two">Two photos</button>
-          <button class="seg-btn" id="bgModeAiBtn" type="button" hidden>remove.bg</button>
-        </div>
-        <p class="hint" id="bgModeAutoHint" data-i18n="add.mode.autoHint">Recommended. Photograph the glasses straight on, filling most of the picture. Lying on a table or on a display stand is fine; no special background needed. The frame, lens openings and fitting points are found automatically and you check them before saving.</p>
-        <p class="hint" id="bgModeHint" style="display:none" data-i18n="add.mode.twoHint">First photograph the empty surface alone, then place the frame and photograph again without moving the camera. The saved surface photo carries over for the next frame too, so you only need to retake it if the camera moves.</p>
-        <p class="hint" id="bgModeAiHint" style="display:none" data-i18n="add.mode.aiHint">Sends the photo to remove.bg for background removal. It needs an internet connection and counts against your remove.bg usage.</p>
-        <div class="row" id="twoShotStepRow" style="display:none;align-items:center;justify-content:space-between">
-          <span class="field-label" id="twoShotStepLabel" style="margin:0">Step 1 of 2: the empty surface</span>
-          <button class="btn secondary small" id="retakeBgBtn" type="button" style="display:none" data-i18n="add.two.retake">Retake background</button>
-        </div>
+        <p class="hint" id="bgModeAutoHint" data-i18n="add.mode.autoHint">Photograph the glasses straight on, filling most of the picture. Lying on a table or on a display stand is fine; no special background needed. The frame, lens openings and fitting points are found automatically. Check the result and fix any mistakes with Erase and Restore.</p>
         <div id="frameSourceChooser">
           <div class="row">
             <button class="btn primary" id="frameCameraBtn" type="button" data-i18n="add.take">Take a photo</button>
@@ -435,6 +423,10 @@ Use your camera or upload a photo of a frame.</div>
             <button class="btn secondary small" id="eraseSpotBtn" type="button" aria-pressed="false" data-i18n="add.erase">Erase</button>
             <button class="btn secondary small" id="restoreSpotBtn" type="button" aria-pressed="false" data-i18n="add.restore">Restore</button>
             <button class="btn secondary small" id="undoToolBtn" type="button" disabled data-i18n="add.undo">Undo</button>
+          </div>
+          <div class="tolerance-row" id="brushRow" style="display:none">
+            <label class="slider-label" for="brushSize"><span data-i18n="add.brush">Brush size</span> <span class="val" id="brushSizeVal">10</span></label>
+            <input type="range" id="brushSize" min="3" max="40" value="10">
           </div>
           <p class="hint" id="eraseSpotHint" style="display:none" data-i18n="add.eraseHint">Tap a small leftover bit to remove it, or drag over a bigger area: an arm showing through the lens, a hand, a shadow. Tap Erase again to stop.</p>
           <p class="hint" id="moveLensHint" style="display:none" data-i18n="add.moveHint">Drag a red marker to move a lens centre.</p>
@@ -474,8 +466,7 @@ Use your camera or upload a photo of a frame.</div>
             <div class="auto-level" id="autoLevel"></div>
             <div class="row">
               <button class="btn secondary" id="autoPreviewBtn" type="button" data-i18n="add.auto.preview">Preview on a face</button>
-              <button class="btn secondary" id="autoFallbackBtn" type="button" style="display:none" data-i18n="add.auto.fallback">Use simple removal instead</button>
-            </div>
+                          </div>
           </div>
 
           <div class="model-preview" id="modelPreview" style="display:none">
@@ -576,6 +567,6 @@ Use your camera or upload a photo of a frame.</div>
 
   <div class="toast-region" id="toastRegion" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=14"></script>
+  <script type="module" src="app.js?v=15"></script>
 </body>
 </html>

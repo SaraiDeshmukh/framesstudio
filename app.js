@@ -591,8 +591,6 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   var frameNameInput = document.getElementById('frameNameInput');
 
   var toleranceRow = document.getElementById('toleranceRow');
-  var bgModeAutoBtn = document.getElementById('bgModeAutoBtn');
-  var bgModeAutoHint = document.getElementById('bgModeAutoHint');
   var autoReview = document.getElementById('autoReview');
   var autoStatus = document.getElementById('autoStatus');
   var autoWarnings = document.getElementById('autoWarnings');
@@ -605,19 +603,10 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   var autoLevel = document.getElementById('autoLevel');
   var autoControls = document.getElementById('autoControls');
   var autoPreviewBtn = document.getElementById('autoPreviewBtn');
-  var autoFallbackBtn = document.getElementById('autoFallbackBtn');
   var moveLensHint = document.getElementById('moveLensHint');
   var replaceTargetHint = document.getElementById('replaceTargetHint');
   var replaceTargetRow = document.getElementById('replaceTargetRow');
   var reprocessBtn = document.getElementById('reprocessBtn');
-  var bgModeSingleBtn = document.getElementById('bgModeSingleBtn');
-  var bgModeTwoShotBtn = document.getElementById('bgModeTwoShotBtn');
-  var bgModeAiBtn = document.getElementById('bgModeAiBtn');
-  var bgModeHint = document.getElementById('bgModeHint');
-  var bgModeAiHint = document.getElementById('bgModeAiHint');
-  var twoShotStepRow = document.getElementById('twoShotStepRow');
-  var twoShotStepLabel = document.getElementById('twoShotStepLabel');
-  var retakeBgBtn = document.getElementById('retakeBgBtn');
   var bgTolerance = document.getElementById('bgTolerance');
   var bgToleranceVal = document.getElementById('bgToleranceVal');
   var eraseSpotBtn = document.getElementById('eraseSpotBtn');
@@ -625,6 +614,9 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   var restoreSpotBtn = document.getElementById('restoreSpotBtn');
   var restoreSpotHint = document.getElementById('restoreSpotHint');
   var undoToolBtn = document.getElementById('undoToolBtn');
+  var brushRow = document.getElementById('brushRow');
+  var brushSize = document.getElementById('brushSize');
+  var brushSizeVal = document.getElementById('brushSizeVal');
   var frameCalibCanvas = document.getElementById('frameCalibCanvas');
   var fctx = frameCalibCanvas.getContext('2d');
   var frameCalibBanner = document.getElementById('frameCalibBanner');
@@ -681,18 +673,11 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   var activeFilters = { shape: new Set(), color: new Set(), gender: new Set(), rim: new Set(), search: '' };
 
   var pendingRawCanvas = null;
-  var pendingBgOnlyCanvas = null; // the empty-surface reference photo, only used in two-shot mode
-  // (The old remove.bg option sent frame photos to an outside service; it's gone:
-  // everything below runs on the shop's own device.)
-  var pendingAiRemovedCanvas = null;
-  var aiRemovalLoading = false;
-  var bgRemovalMode = 'auto'; // 'auto' | 'single' | 'twoShot'
   // Automatic extraction (frame-extract.js) of the photo being added: its result
   // is cached per set of options, so brush strokes don't re-run it.
   var auto = { result: null, key: '', busy: false, rim: 'auto', trans: 'auto', level: null, calibManual: false, token: 0 };
   var pendingSourceCanvas = null;   // the original photo (up to SOURCE_MAX_DIM), kept with the frame
   var pendingSourceIsNew = true;    // false while re-processing the stored original (no need to save it again)
-  var twoShotStep = 1; // 1 = capturing the empty surface, 2 = capturing the frame on it
   var pendingProcessedCanvas = document.createElement('canvas');
   var frameCalibPoints = [];
   var pendingTags = { shape: null, color: null, gender: null, rim: null, free: [] };
@@ -704,7 +689,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   var eraseDragging = false;
   var eraseDownPos = null;
   var ERASE_DRAG_THRESHOLD = 6;
-  var ERASE_BRUSH_RADIUS = 10;
+  var brushRadius = 10;
 
   // What the photo page is photographing for a shop's product: its front
   // (kind 'product'), or a temple from the side (kind 'side') for 3D temples.
@@ -1005,35 +990,6 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
         var bg = backgroundAt(model, x, y);
         var i = (y * w + x) * 4;
         var dr = data[i] - bg[0], dg = data[i + 1] - bg[1], db = data[i + 2] - bg[2];
-        var d = Math.sqrt(dr * dr + dg * dg + db * db);
-        if (d < tolerance) data[i + 3] = 0;
-        else if (d < tolerance + soft) data[i + 3] = Math.round(255 * (d - tolerance) / soft);
-      }
-    }
-
-    var openRadius = 2;
-    erodeAlpha(data, w, h, openRadius);
-    dilateAlpha(data, w, h, openRadius);
-
-    keepLargeOpaqueRegions(imageData);
-    featherEdges(imageData);
-  }
-
-  // The two-shot alternative: instead of estimating what the background probably
-  // looks like, this compares against an actual photo of the same empty surface.
-  // Exact subtraction beats any estimate -- no assumption about the border being
-  // background, no getting fooled by a gradient the model didn't fit well. Requires
-  // the two photos to be taken from the same camera position; any drift between them
-  // shows up as a false edge, which is why the UI asks the person to keep it still.
-  function removeBackgroundDiff(imageData, bgOnlyImageData, tolerance) {
-    var data = imageData.data, bgData = bgOnlyImageData.data;
-    var w = imageData.width, h = imageData.height;
-    var soft = Math.max(8, tolerance * 0.6);
-
-    for (var y = 0; y < h; y++) {
-      for (var x = 0; x < w; x++) {
-        var i = (y * w + x) * 4;
-        var dr = data[i] - bgData[i], dg = data[i + 1] - bgData[i + 1], db = data[i + 2] - bgData[i + 2];
         var d = Math.sqrt(dr * dr + dg * dg + db * db);
         if (d < tolerance) data[i + 3] = 0;
         else if (d < tolerance + soft) data[i + 3] = Math.round(255 * (d - tolerance) / soft);
@@ -3897,7 +3853,6 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   var addSourceErrorKey = null;
   function addSourceText() {
     if (addSourceErrorKey) return t(addSourceErrorKey);
-    if (bgRemovalMode === 'twoShot' && addTarget.kind !== 'side') return t(twoShotStep === 1 ? 'add.two.ph1' : 'add.two.ph2');
     return t(addTarget.kind === 'side' ? 'add.ph.side' : 'add.ph.front');
   }
   function showAddSourceError(key) {
@@ -3907,106 +3862,24 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   }
   function updateFrameSourceUI() {
     addSourceErrorKey = null;
-    var none = t(addTarget.kind === 'side' ? 'add.ph.side' : 'add.ph.front');
-    if (bgRemovalMode === 'ai') {
-      twoShotStepRow.style.display = 'none';
-      frameSourcePlaceholder.textContent = none;
-      frameSourcePlaceholder.style.display = 'block';
-      return;
-    }
-    if (bgRemovalMode !== 'twoShot') {
-      twoShotStepRow.style.display = 'none';
-      frameSourcePlaceholder.textContent = none;
-      frameSourcePlaceholder.style.display = 'block';
-      return;
-    }
-    twoShotStepRow.style.display = 'flex';
-    retakeBgBtn.style.display = pendingBgOnlyCanvas ? 'inline-block' : 'none';
-    twoShotStepLabel.textContent = t(twoShotStep === 1 ? 'add.two.step1' : 'add.two.step2');
-    frameSourcePlaceholder.textContent = t(twoShotStep === 1 ? 'add.two.ph1' : 'add.two.ph2');
+    frameSourcePlaceholder.textContent = addSourceText();
     frameSourcePlaceholder.style.display = 'block';
   }
 
-  // Full reset, including the saved background -- used when switching into two-shot
-  // mode fresh, or when the person explicitly wants to retake the background because
-  // the camera moved or the surface changed.
-  function clearBackgroundReference() {
-    pendingBgOnlyCanvas = null;
-    twoShotStep = 1;
-    updateFrameSourceUI();
-  }
-
-  // Used after a frame is added or cancelled: if a background photo is already saved,
-  // skip straight to step 2 so it carries over for the next frame instead of asking to
-  // retake it every single time.
-  function advanceForNextCapture() {
-    twoShotStep = (bgRemovalMode === 'twoShot' && pendingBgOnlyCanvas) ? 2 : 1;
-    updateFrameSourceUI();
-  }
-
-  function setBgMode(mode) {
-    bgRemovalMode = mode;
-    bgModeAutoBtn.classList.toggle('active', mode === 'auto');
-    bgModeAutoHint.style.display = mode === 'auto' ? 'block' : 'none';
-    bgModeSingleBtn.classList.toggle('active', mode === 'single');
-    bgModeTwoShotBtn.classList.toggle('active', mode === 'twoShot');
-    bgModeAiBtn.classList.toggle('active', mode === 'ai');
-    [[bgModeAutoBtn, 'auto'], [bgModeSingleBtn, 'single'], [bgModeTwoShotBtn, 'twoShot'], [bgModeAiBtn, 'ai']].forEach(function (p) {
-      p[0].setAttribute('aria-pressed', mode === p[1] ? 'true' : 'false');
-    });
-    bgModeHint.style.display = (mode === 'twoShot') ? 'block' : 'none';
-    bgModeAiHint.style.display = (mode === 'ai') ? 'block' : 'none';
-    clearBackgroundReference();
-  }
-  bgModeAutoBtn.addEventListener('click', function () { setBgMode('auto'); reprocessIfPending(); });
-  bgModeSingleBtn.addEventListener('click', function () { setBgMode('single'); reprocessIfPending(); });
-  bgModeTwoShotBtn.addEventListener('click', function () { setBgMode('twoShot'); });
-  retakeBgBtn.addEventListener('click', clearBackgroundReference);
-
-  // Temple (side) photos have no lenses to find, so they use the simple removal.
+  // Frame photos are always processed automatically. Temple (side) photos have no
+  // lenses to find, so only their plain background is removed.
   function effectiveMode() {
-    return bgRemovalMode === 'auto' && addTarget.kind === 'side' ? 'single' : bgRemovalMode;
-  }
-
-  // Switching between the automatic and simple modes re-processes the photo
-  // already loaded (the two-photo and AI modes need a new photo).
-  function reprocessIfPending() {
-    if (!pendingRawCanvas || bgRemovalMode === 'twoShot' || bgRemovalMode === 'ai') return;
-    toleranceRow.style.display = effectiveMode() === 'single' ? 'block' : 'none';
-    processPendingFrame();
+    return addTarget.kind === 'side' ? 'single' : 'auto';
   }
 
   function beginAddFrameFromSource(source, naturalW, naturalH) {
     var canvas = document.createElement('canvas');
 
-    if (bgRemovalMode === 'twoShot' && twoShotStep === 1) {
-      var cappedBg = capDimensions(naturalW, naturalH, MAX_FRAME_DIM);
-      canvas.width = cappedBg.w; canvas.height = cappedBg.h;
-      canvas.getContext('2d').drawImage(source, 0, 0, cappedBg.w, cappedBg.h);
-      // That was the empty-surface reference shot -- hold onto it and ask for the
-      // second photo, with the frame placed on the same spot, before moving on.
-      pendingBgOnlyCanvas = canvas;
-      twoShotStep = 2;
-      updateFrameSourceUI();
-      addedMsg.style.display = 'none';
-      return;
-    }
-
-    if (bgRemovalMode === 'twoShot' && twoShotStep === 2 && pendingBgOnlyCanvas) {
-      // Force the exact same pixel dimensions as the reference shot, so every pixel
-      // in this photo lines up spatially with the same pixel in that one -- required
-      // for the diff to compare the right spot against itself.
-      canvas.width = pendingBgOnlyCanvas.width;
-      canvas.height = pendingBgOnlyCanvas.height;
-      canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
-    } else {
-      var capped = capDimensions(naturalW, naturalH, MAX_FRAME_DIM);
-      canvas.width = capped.w; canvas.height = capped.h;
-      canvas.getContext('2d').drawImage(source, 0, 0, capped.w, capped.h);
-    }
+    var capped = capDimensions(naturalW, naturalH, MAX_FRAME_DIM);
+    canvas.width = capped.w; canvas.height = capped.h;
+    canvas.getContext('2d').drawImage(source, 0, 0, capped.w, capped.h);
 
     pendingRawCanvas = canvas;
-    pendingAiRemovedCanvas = null;
     frameCalibPoints = [];
     // keep the original photo (larger than the working copy) to store with the frame
     var cs = capDimensions(naturalW, naturalH, SOURCE_MAX_DIM);
@@ -4016,7 +3889,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     auto.result = null; auto.key = ''; auto.calibManual = false; auto.rim = 'auto'; auto.trans = 'auto'; auto.level = null;
     autoSens.value = 100; autoSensVal.textContent = '100%';
     var mode = effectiveMode();
-    toleranceRow.style.display = (mode === 'single' || mode === 'twoShot') ? 'block' : 'none';
+    toleranceRow.style.display = mode === 'single' ? 'block' : 'none';
     autoReview.style.display = mode === 'auto' ? 'block' : 'none';
     toolHistory = [];
     setTool('none');
@@ -4154,7 +4027,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     if (auto.busy) {
       autoStatus.textContent = t('add.auto.finding');
       autoControls.style.display = 'none'; autoLevel.textContent = ''; autoLevelChips.style.display = 'none';
-      autoPreviewBtn.style.display = 'none'; autoFallbackBtn.style.display = 'none';
+      autoPreviewBtn.style.display = 'none';
       return;
     }
     if (!r) return;
@@ -4164,7 +4037,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       li.textContent = (r.code ? t('fx.fail.' + r.code) : r.reason) + ' ' + t('add.auto.notFoundTip');
       autoWarnings.appendChild(li);
       autoControls.style.display = 'block'; autoLevelChips.style.display = 'none'; autoLevel.textContent = '';
-      autoPreviewBtn.style.display = 'none'; autoFallbackBtn.style.display = 'inline-block';
+      autoPreviewBtn.style.display = 'none';
       return;
     }
     var level = currentLevel();
@@ -4186,7 +4059,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     autoControls.style.display = 'block'; autoLevelChips.style.display = 'flex';
     autoLevel.textContent = level === r.representation.level ? fxLevelLabel(r.representation)
       : t(level === '3d' ? 'add.auto.hand3d' : 'add.auto.hand2d');
-    autoPreviewBtn.style.display = 'inline-block'; autoFallbackBtn.style.display = 'none';
+    autoPreviewBtn.style.display = 'inline-block';
   }
 
   function currentLevel() {
@@ -4208,7 +4081,6 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   autoSens.addEventListener('input', function () { autoSensVal.textContent = autoSens.value + '%'; });
   autoSens.addEventListener('change', function () { processPendingFrame(); });
   autoGuides.addEventListener('change', function () { drawFrameCalibView(); });
-  autoFallbackBtn.addEventListener('click', function () { setBgMode('single'); reprocessIfPending(); });
   autoPreviewBtn.addEventListener('click', function () { startDraftPreview(); });
 
   function processPendingFrame() {
@@ -4228,28 +4100,18 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     pendingProcessedCanvas.width = w;
     pendingProcessedCanvas.height = h;
     var pctx = pendingProcessedCanvas.getContext('2d', { willReadFrequently: true });
-    var useAi = (mode === 'ai' && pendingAiRemovedCanvas &&
-      pendingAiRemovedCanvas.width === w && pendingAiRemovedCanvas.height === h);
-    var useTwoShot = !useAi && mode === 'twoShot' && pendingBgOnlyCanvas &&
-      pendingBgOnlyCanvas.width === w && pendingBgOnlyCanvas.height === h;
     var useAuto = mode === 'auto' && auto.result && auto.result.ok;
 
     pctx.clearRect(0, 0, w, h);
-    pctx.drawImage(useAi ? pendingAiRemovedCanvas : pendingRawCanvas, 0, 0, w, h);
+    pctx.drawImage(pendingRawCanvas, 0, 0, w, h);
     var imgData = pctx.getImageData(0, 0, w, h);
 
     if (useAuto) {
       imgData.data.set(auto.result.cutout.data);
     } else if (mode === 'auto') {
-      // extraction failed: show the photo so the problem is visible
-    } else if (useAi) {
-      // Already cleanly cut out by remove.bg -- the local cleanup passes below exist
-      // to compensate for the weaker color-based methods, and could only hurt an
-      // already-good result, so they're skipped here.
-    } else if (useTwoShot) {
-      var bgOnlyData = pendingBgOnlyCanvas.getContext('2d').getImageData(0, 0, w, h);
-      removeBackgroundDiff(imgData, bgOnlyData, parseInt(bgTolerance.value, 10));
-    } else if (mode === 'single' || mode === 'ai' || mode === 'twoShot') {
+      // the frame wasn't recognised: take off the plain background, the rest by hand
+      removeBackground(imgData, 45);
+    } else {
       removeBackground(imgData, parseInt(bgTolerance.value, 10));
     }
 
@@ -4320,7 +4182,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
 
   function schedulePreview() {
     clearTimeout(preview.timer);
-    if (!pendingRawCanvas || frameCalibPoints.length < 2 || aiRemovalLoading || auto.busy) {
+    if (!pendingRawCanvas || frameCalibPoints.length < 2 || auto.busy) {
       modelPreview.style.display = 'none';
       return;
     }
@@ -4447,11 +4309,10 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     var hasSource = !!(product.images && product.images.source);
     replaceTargetRow.style.display = kind === 'product' && hasSource ? 'flex' : 'none';
     addedMsg.style.display = 'none';
-    if (kind === 'side' || bgRemovalMode !== 'auto') setBgMode('auto');
     syncProductBar();
     syncAddTargetText();
     renderPhotoGuide(true);
-    advanceForNextCapture();
+    updateFrameSourceUI();
   }
 
   function syncProductBar() {
@@ -4509,6 +4370,16 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       var li = document.createElement('li'); li.textContent = t(k); ul.appendChild(li);
     });
     d.appendChild(ul);
+    var fixHead = document.createElement('h3');
+    fixHead.className = 'guide-sub';
+    fixHead.textContent = t('guide.fix.title');
+    d.appendChild(fixHead);
+    var fix = document.createElement('ol');
+    fix.className = 'guide-list';
+    ['guide.fix.1', 'guide.fix.2', 'guide.fix.3', 'guide.fix.4', 'guide.fix.5'].forEach(function (k) {
+      var li = document.createElement('li'); li.textContent = t(k); fix.appendChild(li);
+    });
+    d.appendChild(fix);
     if (!side) {
       var fig = document.createElement('div');
       fig.className = 'guide-examples';
@@ -4573,11 +4444,11 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       var again = document.createElement('button');
       again.type = 'button'; again.className = 'btn primary small';
       again.textContent = t('pq.retake');
-      again.addEventListener('click', function () { discardPendingFrame(); advanceForNextCapture(); renderPhotoGuide(true); startFrameCamera(); });
+      again.addEventListener('click', function () { discardPendingFrame(); updateFrameSourceUI(); renderPhotoGuide(true); startFrameCamera(); });
       var up = document.createElement('button');
       up.type = 'button'; up.className = 'btn secondary small';
       up.textContent = t('pq.another');
-      up.addEventListener('click', function () { discardPendingFrame(); advanceForNextCapture(); frameFileInputEl.value = ''; frameFileInputEl.click(); });
+      up.addEventListener('click', function () { discardPendingFrame(); updateFrameSourceUI(); frameFileInputEl.value = ''; frameFileInputEl.click(); });
       row.appendChild(again); row.appendChild(up);
       photoCheck.appendChild(row);
     }
@@ -4738,8 +4609,6 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     autoReview.style.display = 'none';
     pendingSourceCanvas = null;
     pendingRawCanvas = null;
-    pendingAiRemovedCanvas = null;
-    aiRemovalLoading = false;
     pendingSourceIsNew = true;
     photoQuality = null;
     photoCheck.hidden = true; photoCheck.innerHTML = '';
@@ -4822,11 +4691,10 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   }
 
   function updateFrameCalibBanner() {
-    addToLibraryBtn.disabled = frameCalibPoints.length < 2 || aiRemovalLoading || auto.busy;
+    addToLibraryBtn.disabled = frameCalibPoints.length < 2 || auto.busy;
     var side = addTarget.kind === 'side';
     var autoOk = effectiveMode() === 'auto' && auto.result && auto.result.ok;
     moveLensHint.style.display = frameCalibPoints.length === 2 && !eraseModeActive && !restoreModeActive ? 'block' : 'none';
-    if (aiRemovalLoading) { frameCalibBanner.textContent = t('add.calib.ai'); return; }
     if (auto.busy && effectiveMode() === 'auto') { frameCalibBanner.textContent = t('add.calib.finding'); return; }
     if (autoOk && frameCalibPoints.length === 2 && !auto.calibManual) {
       frameCalibBanner.textContent = t('add.calib.auto');
@@ -4852,11 +4720,17 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     eraseSpotHint.style.display = eraseModeActive ? 'block' : 'none';
     restoreSpotHint.style.display = restoreModeActive ? 'block' : 'none';
     frameCalibCanvas.style.cursor = (eraseModeActive || restoreModeActive) ? 'crosshair' : '';
+    brushRow.style.display = (eraseModeActive || restoreModeActive) ? 'block' : 'none';
+    // on a touch screen, dragging with a brush must paint, not scroll the page
+    frameCalibCanvas.classList.toggle('brushing', eraseModeActive || restoreModeActive);
     eraseDragging = false;
     eraseDownPos = null;
     currentStrokePoints = [];
     currentStrokeType = null;
+    // settle the hints above the picture now, so it doesn't move under the first stroke
+    if (pendingRawCanvas) updateFrameCalibBanner();
   }
+  brushSize.addEventListener('input', function () { brushRadius = Number(brushSize.value); brushSizeVal.textContent = brushSize.value; });
   eraseSpotBtn.addEventListener('click', function () { setTool(eraseModeActive ? 'none' : 'erase'); });
   restoreSpotBtn.addEventListener('click', function () { setTool(restoreModeActive ? 'none' : 'restore'); });
 
@@ -4864,6 +4738,12 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     var rect = frameCalibCanvas.getBoundingClientRect();
     var scaleX = frameCalibCanvas.width / rect.width, scaleY = frameCalibCanvas.height / rect.height;
     return { x: (e.clientX - rect.left) * scaleX, y: (e.clientY - rect.top) * scaleY };
+  }
+
+  // The slider is in screen pixels, so the brush feels the same on any photo size.
+  function brushImageRadius() {
+    var rect = frameCalibCanvas.getBoundingClientRect();
+    return brushRadius * frameCalibCanvas.width / Math.max(1, rect.width);
   }
 
   function updateUndoState() {
@@ -4924,17 +4804,17 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     var dx = pos.x - eraseDownPos.x, dy = pos.y - eraseDownPos.y;
     if (!eraseDragging && Math.sqrt(dx * dx + dy * dy) > ERASE_DRAG_THRESHOLD) {
       eraseDragging = true;
-      currentStrokePoints.push({ x: eraseDownPos.x, y: eraseDownPos.y, radius: ERASE_BRUSH_RADIUS });
+      currentStrokePoints.push({ x: eraseDownPos.x, y: eraseDownPos.y, radius: brushImageRadius() });
     }
     if (eraseDragging) {
-      currentStrokePoints.push({ x: pos.x, y: pos.y, radius: ERASE_BRUSH_RADIUS });
+      currentStrokePoints.push({ x: pos.x, y: pos.y, radius: brushImageRadius() });
       processPendingFrame();
     }
   });
 
   frameCalibCanvas.addEventListener('pointerup', function (e) {
     if (!pendingRawCanvas || (!eraseModeActive && !restoreModeActive) || !eraseDownPos) { eraseDownPos = null; return; }
-    var pts = eraseDragging ? currentStrokePoints.slice() : [{ x: eraseDownPos.x, y: eraseDownPos.y, radius: ERASE_BRUSH_RADIUS }];
+    var pts = eraseDragging ? currentStrokePoints.slice() : [{ x: eraseDownPos.x, y: eraseDownPos.y, radius: brushImageRadius() }];
     toolHistory.push({ type: (eraseModeActive ? 'erase' : 'restore') + 'Stroke', points: pts });
     currentStrokePoints = [];
     currentStrokeType = null;
@@ -4942,6 +4822,11 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     eraseDragging = false;
     processPendingFrame();
     updateUndoState();
+  });
+
+  frameCalibCanvas.addEventListener('pointercancel', function () {
+    currentStrokePoints = []; currentStrokeType = null; eraseDownPos = null; eraseDragging = false;
+    if (pendingRawCanvas) processPendingFrame();
   });
 
   function makeThumbCanvas(imgSource, size, photo) {
@@ -5116,7 +5001,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
 
   cancelFrameBtn.addEventListener('click', function () {
     discardPendingFrame();
-    advanceForNextCapture();
+    updateFrameSourceUI();
   });
 
   window.addEventListener('beforeunload', function () { stopStream(); stopFrameStream(); });
@@ -5177,7 +5062,6 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     if (addTarget.product) renderPhotoGuide(!pendingRawCanvas);
     if (pendingRawCanvas) renderPhotoCheck();
     frameSourcePlaceholder.textContent = addSourceText();
-    if (bgRemovalMode === 'twoShot') twoShotStepLabel.textContent = t(twoShotStep === 1 ? 'add.two.step1' : 'add.two.step2');
     if (addedMsgKey) addedMsgText.textContent = t(addedMsgKey);
     if (frameCalibSectionEl.style.display !== 'none') updateFrameCalibBanner();
     if (autoReview.style.display !== 'none') renderAutoReview();
