@@ -68,11 +68,13 @@ function face(yaw) {
 window.__stubFaceCalls = 0;
 class Landmarker {
   detect() { window.__stubFaceCalls++; return { faceLandmarks: window.__stubNoFace ? [] : [face(0)] }; }
-  detectForVideo() { window.__stubFaceCalls++; const a = Math.sin((Date.now() - t0) / 900) * 0.25; return { faceLandmarks: window.__stubNoFace ? [] : [face(a)] }; }
+  constructor(delegate) { this.delegate = delegate; (window.__stubDelegates = window.__stubDelegates || []).push(delegate); }
+  detectForVideo() { if (window.__stubFail && this.delegate === 'GPU') throw new Error('stub graphics failure'); window.__stubFaceCalls++; const a = Math.sin((Date.now() - t0) / 900) * 0.25; return { faceLandmarks: window.__stubNoFace ? [] : [face(a)] }; }
+  async setOptions() {}
   close() {}
 }
 export const FilesetResolver = { forVisionTasks: async () => ({}) };
-export const FaceLandmarker = { createFromOptions: async () => new Landmarker() };
+export const FaceLandmarker = { createFromOptions: async (files, o) => new Landmarker(o.baseOptions.delegate) };
 `;
 }
 

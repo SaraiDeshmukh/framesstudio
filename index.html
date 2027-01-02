@@ -10,7 +10,32 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Devanagari:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=13">
+<link rel="stylesheet" href="styles.css?v=14">
+<link rel="preconnect" href="https://firestore.googleapis.com">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<!-- every module the first page needs, fetched together instead of one level at a time -->
+<link rel="modulepreload" href="firebase-init.js">
+<link rel="modulepreload" href="backend.js">
+<link rel="modulepreload" href="tracking.js">
+<link rel="modulepreload" href="headpose.js">
+<link rel="modulepreload" href="frame-size.js">
+<link rel="modulepreload" href="firebase-config.js">
+<link rel="modulepreload" href="i18n.js">
+<link rel="modulepreload" href="i18n-platform.js">
+<link rel="modulepreload" href="demo/catalog.js">
+<link rel="modulepreload" href="pricing.js">
+<link rel="modulepreload" href="validation.js">
+<link rel="modulepreload" href="asset-build.js">
+<link rel="modulepreload" href="photo-quality.js">
+<link rel="modulepreload" href="catalogue-index.js">
+<link rel="modulepreload" href="loader.js">
+<link rel="modulepreload" href="cache.js">
+<link rel="modulepreload" href="face-geometry.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.18.0/firebase-storage.js">
+<link rel="modulepreload" href="app.js?v=17">
 </head>
 <body>
   <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
@@ -568,6 +593,6 @@ Use your camera or upload a photo of a frame.</div>
 
   <div class="toast-region" id="toastRegion" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=16"></script>
+  <script type="module" src="app.js?v=17"></script>
 </body>
 </html>

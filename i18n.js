@@ -227,7 +227,9 @@ S.en = {
   'adj.size': 'Frame size',
 
   'live.starting': 'Starting the camera…',
-  'live.loadingFirst': 'Loading face tracking. The first time can take a few seconds…',
+  'live.loadingPct': 'Loading face tracking… {n}%',
+  'live.retrying': 'This frame is slow to arrive. Trying again…',
+  'photo.frame': "This frame couldn't be loaded. Check the internet connection, then choose it again.",
   'live.loading': 'Loading face tracking…',
   'live.noFace': 'Move your face into the oval and look at the camera',
   'live.choose': 'Choose a frame to try it on',
@@ -511,7 +513,9 @@ S.hi = {
   'adj.size': 'फ्रेम का साइज़',
 
   'live.starting': 'कैमरा शुरू हो रहा है…',
-  'live.loadingFirst': 'चेहरा पहचानने की सुविधा लोड हो रही है। पहली बार कुछ सेकंड लग सकते हैं…',
+  'live.loadingPct': 'चेहरा पहचानने की सुविधा लोड हो रही है… {n}%',
+  'live.retrying': 'यह फ्रेम आने में समय लग रहा है। फिर कोशिश हो रही है…',
+  'photo.frame': "यह फ्रेम लोड नहीं हो सका। इंटरनेट कनेक्शन देखें, फिर इसे दोबारा चुनें।",
   'live.loading': 'चेहरा पहचानने की सुविधा लोड हो रही है…',
   'live.noFace': 'अपना चेहरा अंडाकार घेरे में लाएँ और कैमरे की ओर देखें',
   'live.choose': 'पहनकर देखने के लिए फ्रेम चुनें',
@@ -796,7 +800,9 @@ S.mr = {
   'adj.size': 'फ्रेमचा साइज',
 
   'live.starting': 'कॅमेरा सुरू होत आहे…',
-  'live.loadingFirst': 'चेहरा ओळखण्याची सुविधा लोड होत आहे. पहिल्यांदा काही सेकंद लागू शकतात…',
+  'live.loadingPct': 'चेहरा ओळखण्याची सुविधा लोड होत आहे… {n}%',
+  'live.retrying': 'ही फ्रेम यायला वेळ लागत आहे. पुन्हा प्रयत्न होत आहे…',
+  'photo.frame': "ही फ्रेम लोड होऊ शकली नाही. इंटरनेट कनेक्शन तपासा, मग ती पुन्हा निवडा.",
   'live.loading': 'चेहरा ओळखण्याची सुविधा लोड होत आहे…',
   'live.noFace': 'तुमचा चेहरा अंडाकृती चौकटीत आणा आणि कॅमेऱ्याकडे पाहा',
   'live.choose': 'घालून पाहण्यासाठी फ्रेम निवडा',

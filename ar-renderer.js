@@ -716,6 +716,15 @@ export class TryOnRenderer {
     this.face.material = m; this.skull.material = m;
   }
 
+  // Builds the shaders and uploads the textures of the current frame ahead of
+  // its first picture (that first one is otherwise a noticeable pause on phones).
+  warm() {
+    if (!this.glasses) return;
+    var self = this;
+    this.renderer.compile(this.scene, this.camera);
+    if (this.current) Object.keys(this.current.tex).forEach(function (k) { if (self.current.tex[k]) self.renderer.initTexture(self.current.tex[k]); });
+  }
+
   clear() {
     this.renderer.setRenderTarget(null);
     this.renderer.clear(true, true, true);

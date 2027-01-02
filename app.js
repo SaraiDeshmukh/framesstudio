@@ -11,6 +11,7 @@ import { priceView, formatINR, formatRate } from './pricing.js';
 import { whatsappLink, telLink, REPORT_REASONS } from './validation.js';
 import { buildFit as buildFitFrom, makeManifest, manifestOk } from './asset-build.js';
 import { checkPhoto } from './photo-quality.js';
+import { withTimeout, retry, download, downloadKept } from './loader.js';
 import { entryFromItem, isTryOnReady, hasRef, imgSrc } from './catalogue-index.js';
 
 // Heavy parts load only when they're needed, never just because the catalogue
@@ -21,7 +22,7 @@ var MEDIAPIPE_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3
 var DEFAULT_PD_MM = 63;   // adult average (same value as ar-renderer.js)
 var visionModule = null, rendererModule = null, extractModule = null, partnerModule = null, adminModule = null;
 function loadVision() { return visionModule || (visionModule = import(MEDIAPIPE_URL).catch(function (e) { visionModule = null; throw e; })); }
-function loadRenderer() { return rendererModule || (rendererModule = import('./ar-renderer.js').catch(function (e) { rendererModule = null; throw e; })); }
+function loadRenderer() { return rendererModule || (rendererModule = import('./ar-renderer.js?v=2').catch(function (e) { rendererModule = null; throw e; })); }
 function loadExtract() { return extractModule || (extractModule = import('./frame-extract.js').catch(function (e) { extractModule = null; throw e; })); }
 function loadPartner() { return partnerModule || (partnerModule = import('./partner.js?v=6').catch(function (e) { partnerModule = null; throw e; })); }
 function loadAdmin() { return adminModule || (adminModule = import('./admin.js?v=3').catch(function (e) { adminModule = null; throw e; })); }
@@ -405,11 +406,14 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       if (r.source === 'own') sourceKey = null;   // frames may have just been added
       useSource(r.source === 'own' ? defaultSource() : r.source || defaultSource());
       setTitle(sourceTitle());
+      // the demo, and a shop's own screen or QR code, are there for trying on
+      if (r.source === 'demo' || kioskSource) whenIdle(function () { if (view.name === 'browse') warmUpTryOn('files'); });
       requestAnimationFrame(function () { window.scrollTo(0, prev && prev !== 'browse' ? catalogScrollY : 0); });
     } else if (r.name === 'detail') {
       ensureEntry(r.id).then(function () { if (view.name === 'detail' && view.id === r.id) renderDetail(r.id); });
       renderDetail(r.id);
       window.scrollTo(0, 0);
+      whenIdle(function () { if (view.name === 'detail' && view.id === r.id) { prefetchFrame(r.id); warmUpTryOn('files'); } });
     } else if (r.name === 'tryon') {
       if (!sourceKey) useSource(defaultSource());
       if (r.id) {
@@ -425,6 +429,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       syncTryonBack();
       setTitle(t('title.tryon'));
       if (prev !== 'tryon') window.scrollTo(0, 0);
+      if (!warmReady) whenIdle(function () { if (view.name === 'tryon') warmUpTryOn('ready'); });
     } else if (r.name === 'add') {
       setTitle(t('add.titleProduct'));
       openAddRoute(r);
@@ -451,6 +456,14 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       var h1 = page && page.querySelector('h1:not([hidden])');
       if (h1 && (r.name !== 'browse')) { h1.setAttribute('tabindex', '-1'); h1.focus({ preventScroll: true }); }
     }
+  }
+
+  // After the page itself has been drawn and its pictures asked for.
+  function whenIdle(fn) { setTimeout(function () { if (window.requestIdleCallback) requestIdleCallback(fn, { timeout: 2000 }); else fn(); }, 600); }
+  // The frame on a product page is the one most likely to be tried next.
+  function prefetchFrame(id) {
+    if (savesData()) return;
+    ensureEntry(id).then(function (e) { if (e && e.tryOnReady && !e.draft) return getFullFrameData(id); }).catch(function () { /* asked for again when tried on */ });
   }
 
   function showView(name) {
@@ -1137,13 +1150,17 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     }
     if (!activeFrameId || !photoOverlayOn) { hidePhotoAr(); return; }
     var thisId = activeFrameId;
-    countTryOn(thisId);
     var draw2d = function () {
       hidePhotoAr();
       getFullFrameData(thisId).then(function (full) {
-        if (activeFrameId !== thisId) return;
+        if (activeFrameId !== thisId || !faceHasImage || facePoints.length < 2 || !photoOverlayOn) return;
+        if (photoErrorKey === 'photo.frame') showPhotoError('');
         drawFrameOnFace(full, facePoints[0], facePoints[1]);
-      }).catch(function (e) { console.error('Could not load frame data', e); });
+        countTryOn(thisId);
+      }).catch(function (e) {
+        console.error('Could not load frame data', e);
+        if (activeFrameId === thisId && faceHasImage) showPhotoError('photo.frame');
+      });
     };
     if (!photo3d || !photo3d.pose) { draw2d(); return; }
     var shot = photo3d;
@@ -1161,6 +1178,8 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       r.setExposure(shot.exposure);
       r.resetFaceFit();
       r.renderFace(shot.pose, shot.lm);
+      if (photoErrorKey === 'photo.frame') showPhotoError('');
+      countTryOn(thisId);
     });
   }
 
@@ -1173,20 +1192,34 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   // Firestore on the free plan, cached in the browser; or Storage links).
   // Loaded with CORS so the 3D renderer may read the pixels; nothing is sent
   // anywhere.
+  // Each part has a time limit and is tried again, so one lost request on a
+  // phone doesn't leave the frame missing; callers share one load per frame.
+  var fullDataLoading = {};
   function getFullFrameData(id) {
     if (fullDataCache[id]) return Promise.resolve(fullDataCache[id]);
+    if (!fullDataLoading[id]) {
+      var p = fullDataLoading[id] = retry(function () { return withTimeout(readFullFrameData(id), 20000, 'The frame'); }, 3, 600);
+      var done = function () { if (fullDataLoading[id] === p) delete fullDataLoading[id]; };
+      p.then(done, done);
+    }
+    return fullDataLoading[id];
+  }
+  function forgetFullFrameData(id) { delete fullDataCache[id]; delete fullDataLoading[id]; }
+  function readFullFrameData(id) {
+    if (fullDataCache[id]) return Promise.resolve(fullDataCache[id]);
     var entry = findEntry(id);
-    if (!entry) return Promise.reject(new Error('Unknown frame'));
-    if (!entry.tryOnReady) return Promise.reject(Object.assign(new Error('No try-on asset'), { code: 'no-asset' }));
+    if (!entry) return Promise.reject(Object.assign(new Error('Unknown frame'), { permanent: true }));
+    if (!entry.tryOnReady) return Promise.reject(Object.assign(new Error('No try-on asset'), { code: 'no-asset', permanent: true }));
     if (entry.lite) return ensureFull(id).then(function (e) {
-      if (!e || e.lite) throw new Error('Frame not available');
-      return getFullFrameData(id);
+      if (!e) throw Object.assign(new Error('Frame not available'), { permanent: true });
+      if (e.lite) throw new Error('Frame not loaded');
+      return readFullFrameData(id);
     });
     var manifestP = entry.manifest ? Promise.resolve(entry.manifest) : backend.loadManifest(entry.manifestRef);
     var cutoutP = entry.cutoutUrl ? Promise.resolve(entry.cutoutUrl) : backend.fileUrl(entry.cutoutRef);
     return Promise.all([manifestP, cutoutP.then(function (u) { return loadImage(u, true); })]).then(function (r) {
       var m = r[0], img = r[1];
-      if (!manifestOk(m)) throw new Error('Bad try-on data');
+      if (!manifestOk(m)) throw Object.assign(new Error('Bad try-on data'), { permanent: true });
       var result = { img: img, p1: scalePoint(m.p1, m, img), p2: scalePoint(m.p2, m, img), fit: fitForImage(m, img), side: m.side || null };
       fullDataCache[id] = result;
       return result;
@@ -1356,24 +1389,112 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   var MP_WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm";
   var MP_MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
-  // Loaded once, on first use, not eagerly on page load -- the model is a real
-  // download and most visits to this app never touch the Try On tab at all.
-  var faceLandmarkerPromise = null;
-  function getFaceLandmarker() {
-    if (!faceLandmarkerPromise) {
-      faceLandmarkerPromise = loadVision().then(function (vision) {
-        return vision.FilesetResolver.forVisionTasks(MP_WASM).then(function (filesetResolver) { return [vision, filesetResolver]; });
-      }).then(function (pair) {
-        return pair[0].FaceLandmarker.createFromOptions(pair[1], {
-          baseOptions: {
-            modelAssetPath: MP_MODEL
-          },
-          runningMode: "IMAGE",
-          numFaces: 1
+  // ---------- face tracking (shared by the live camera and photos) ----------
+  // About 6 MB the first time (the model and MediaPipe's WASM), so it starts
+  // downloading as soon as a visitor is clearly about to try a frame on (see
+  // warmUpTryOn) instead of after the camera has started. One tracker serves
+  // both modes: two would need twice the memory, which phones don't have.
+  var WASM_BYTES = 11153617, MODEL_BYTES = 3758596;      // unpacked sizes, for the percentage only
+  var trackingFiles = null, trackingGot = { wasm: 0, model: 0 }, trackingPercentCb = null;
+  function trackingPercent() {
+    return Math.min(99, Math.floor((trackingGot.wasm / WASM_BYTES * 0.4 + trackingGot.model / MODEL_BYTES * 0.6) * 100));
+  }
+  function loadTrackingFiles() {
+    if (!trackingFiles) {
+      var got = function (part) { return function (n) { trackingGot[part] = n; if (trackingPercentCb) trackingPercentCb(trackingPercent()); }; };
+      var wasm = retry(function () { return withTimeout(loadVision(), 20000, 'Face tracking'); }, 3).then(function (vision) {
+        return vision.FilesetResolver.forVisionTasks(MP_WASM).then(function (fileset) {
+          if (!fileset.wasmBinaryPath) return { vision: vision, fileset: fileset };
+          return retry(function () { return download(fileset.wasmBinaryPath, { onBytes: got('wasm') }); }, 3).then(function (bytes) {
+            return { vision: vision, fileset: fileset, wasm: new Blob([bytes], { type: 'application/wasm' }) };
+          });
         });
-      }).catch(function (e) { faceLandmarkerPromise = null; throw e; });
+      });
+      var model = retry(function () { return downloadKept(MP_MODEL, { onBytes: got('model') }); }, 3);
+      trackingFiles = Promise.all([wasm, model]).then(function (r) { return Object.assign(r[0], { model: r[1] }); })
+        .catch(function (e) { trackingFiles = null; throw e; });
     }
-    return faceLandmarkerPromise;
+    return trackingFiles;
+  }
+
+  var tracker = null;                // { lm, mode, delegate }
+  var trackerPromise = null;
+  var trackerCpuOnly = false;        // the phone's graphics chip can't run the tracking
+  function makeTracker(files, delegate) {
+    var url = files.wasm ? URL.createObjectURL(files.wasm) : null;
+    var fileset = url ? Object.assign({}, files.fileset, { wasmBinaryPath: url }) : files.fileset;
+    var late = false;
+    var making = files.vision.FaceLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetBuffer: files.model.slice(), delegate: delegate },      // a copy: it may be needed again
+      runningMode: 'VIDEO',
+      numFaces: 1
+    }).then(function (lm) {
+      if (url) URL.revokeObjectURL(url);
+      if (late) { try { lm.close(); } catch (e) { /* ignore */ } }
+      return { lm: lm, mode: 'VIDEO', delegate: delegate };
+    });
+    return withTimeout(making, delegate === 'GPU' ? 15000 : 45000, 'Starting face tracking').catch(function (e) { late = true; throw e; });
+  }
+  function getTracker() {
+    if (!trackerPromise) {
+      var p = trackerPromise = loadTrackingFiles().then(function (files) {
+        if (trackerCpuOnly) return makeTracker(files, 'CPU');
+        return makeTracker(files, 'GPU').catch(function (e) {
+          console.warn('Face tracking on the graphics chip failed; using the processor', e);
+          trackerCpuOnly = true;
+          return makeTracker(files, 'CPU');
+        });
+      }).then(function (tr) { tracker = tr; return tr; }, function (e) { if (trackerPromise === p) trackerPromise = null; throw e; });
+    }
+    return trackerPromise;
+  }
+  // The tracker, switched to live video or still photos.
+  function getFaceTracker(mode) {
+    return getTracker().then(function (tr) {
+      if (tr.mode === mode) return tr.lm;
+      return Promise.resolve(tr.lm.setOptions({ runningMode: mode })).then(function () { tr.mode = mode; return tr.lm; });
+    });
+  }
+  // Some phones start tracking on the graphics chip but then fail or never find
+  // a face. Rebuilds the tracker on the processor; true if there was a change to make.
+  function useCpuTracking(why) {
+    if (trackerCpuOnly) return false;
+    console.warn('Switching face tracking to the processor: ' + why);
+    trackerCpuOnly = true;
+    if (tracker) { try { tracker.lm.close(); } catch (e) { /* ignore */ } }
+    tracker = null; trackerPromise = null;
+    return true;
+  }
+
+  // Gets the try-on ready before "Start camera" is tapped. stage 'files' only
+  // downloads; 'ready' also starts the tracker and builds the chosen frame.
+  // Nothing is downloaded early when the visitor's browser is set to save data.
+  var warmReady = false;
+  function savesData() { var c = navigator.connection; return !!(c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''))); }
+  function warmUpTryOn(stage) {
+    if (savesData()) return;
+    var quiet = function () { /* tried again, and reported, when the camera starts */ };
+    if (stage === 'ready') { warmReady = true; warmFrame(); }      // the frame itself is small: first in the queue
+    loadRenderer().then(function (m) { return m.loadThree(); }).catch(quiet);
+    if (stage !== 'ready') { loadTrackingFiles().catch(quiet); return; }
+    getTracker().then(function (tr) {
+      // the first picture also builds the tracker's shaders: do that now, on a blank one
+      if (live.running || tr.warmed || tr.mode !== 'VIDEO') return;
+      tr.warmed = true;
+      var c = document.createElement('canvas'); c.width = c.height = 256;
+      c.getContext('2d').fillRect(0, 0, 256, 256);
+      live.lastTs = Math.max(performance.now(), live.lastTs + 1);
+      tr.lm.detectForVideo(c, live.lastTs);
+    }).catch(quiet);
+  }
+  function warmFrame() {
+    var id = activeFrameId;
+    if (!warmReady || !id || view.name !== 'tryon' || live.running || faceHasImage) return;
+    var entry = findEntry(id);
+    if (!entry || !entry.tryOnReady) return;
+    getFullFrameData(id).then(function () { return ensureRenderer(); }).then(function (r) {
+      if (r && activeFrameId === id && !live.running) return arUseFrame(id).then(function (ok) { if (ok && ar.renderer === r && !live.running && r.warm) r.warm(); });
+    }).catch(function () { /* reported when it is shown */ });
   }
 
   var lastPhotoLandmarks = null;     // full landmarks from the last automatic detection
@@ -1412,8 +1533,13 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   // "no taps yet" and fall straight back into the existing manual tap flow, so this
   // can only ever save a step, never block one.
   function detectPupilsAutomatically(sourceCanvas) {
-    return getFaceLandmarker().then(function (landmarker) {
-      var result = landmarker.detect(sourceCanvas);
+    return getFaceTracker('IMAGE').then(function (landmarker) {
+      var result;
+      try { result = landmarker.detect(sourceCanvas); }
+      catch (e) {
+        if (!useCpuTracking('a photo could not be read')) throw e;
+        return detectPupilsAutomatically(sourceCanvas);
+      }
       var landmarks = result && result.faceLandmarks && result.faceLandmarks[0];
       if (!landmarks || !landmarks.length) return null;
       lastPhotoLandmarks = landmarks;
@@ -1533,16 +1659,30 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   // Loaded on first use. If WebGL is missing or three.js can't load, everything
   // falls back to the flat 2D overlay.
 
-  var ar = { renderer: null, promise: null, failed: false, frameKey: null, loadingKey: null, loadingPromise: null, failedKey: null };
+  // failedKey: a frame that can't be built in 3D (shown flat instead). retryKey:
+  // one whose files didn't arrive; tried again from retryAt on.
+  var ar = { renderer: null, promise: null, failed: false, lost: 0, frameKey: null, loadingKey: null, loadingPromise: null, failedKey: null, retryKey: null, retryAt: 0, loadingSince: 0 };
+  var FRAME_RETRY_MS = 3000, SLOW_FRAME_MS = 8000;
   var sideCache = {};   // id -> Promise<{img, hinge, tip} | null>
 
   function ensureRenderer() {
     if (ar.renderer) return Promise.resolve(ar.renderer);
     if (ar.failed) return Promise.resolve(null);
     if (!ar.promise) {
-      ar.promise = createTryOnRenderer().then(function (r) {
+      ar.promise = retry(function () { return withTimeout(createTryOnRenderer(), 20000, 'The 3D view'); }, 2).then(function (r) {
         ar.renderer = r;
         r.setPD(customerPD());
+        // Phones take the graphics memory away when they need it elsewhere. Start
+        // a new renderer then (the flat overlay covers the gap), a few times at most.
+        r.canvas.addEventListener('webglcontextlost', function (e) {
+          e.preventDefault();
+          if (ar.renderer !== r) return;
+          console.warn('The 3D view was lost; starting it again');
+          ar.renderer = null; ar.promise = null; ar.frameKey = null; ar.loadingKey = null; ar.loadingPromise = null;
+          if (++ar.lost > 3) ar.failed = true;
+          try { r.dispose(); } catch (err) { r.detach(); }
+          if (faceHasImage) redrawFacePreview();
+        });
         return r;
       }).catch(function (e) {
         console.warn('3D try-on unavailable on this device; using the flat overlay', e);
@@ -1643,11 +1783,14 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     if (ar.failedKey === id) return Promise.resolve(false);
     if (ar.frameKey === id && r.current) return Promise.resolve(true);
     if (ar.loadingKey === id && ar.loadingPromise) return ar.loadingPromise;
-    ar.loadingKey = id;
+    ar.loadingKey = id; ar.loadingSince = performance.now();
+    if (ar.retryKey !== id) ar.retryKey = null;
     ar.loadingPromise = getTryOnFrame(id).then(function (data) {
+      if (ar.renderer !== r) return false;         // lost meanwhile
       if (ar.loadingKey !== id) return ar.frameKey === id;
       var res = r.setFrame(id, data);
       ar.loadingKey = null;
+      ar.retryKey = null;
       if (!res.ok) {
         console.warn('Frame ' + id + ' cannot be shown in 3D: ' + res.reason);
         ar.failedKey = id; ar.frameKey = null;
@@ -1657,7 +1800,12 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       return true;
     }).catch(function (e) {
       console.error('Could not prepare frame for 3D', e);
-      if (ar.loadingKey === id) { ar.loadingKey = null; ar.failedKey = id; }
+      if (ar.loadingKey === id) {
+        ar.loadingKey = null;
+        // files that didn't arrive are asked for again; anything else can't be built
+        if (!fullDataCache[id] && !(e && e.permanent)) { ar.retryKey = id; ar.retryAt = performance.now() + FRAME_RETRY_MS; }
+        else ar.failedKey = id;
+      }
       return false;
     });
     return ar.loadingPromise;
@@ -2030,6 +2178,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
 
   var CANCELLED = { cancelled: true };
   var FACE_LOST_GRACE_MS = 500;   // keep the last frame on screen through brief detection dropouts
+  var NO_FACE_SWAP_MS = 8000;     // no face at all since the start: try the other way of tracking, once
   var FACE_BLINK_MS = 150;        // 3D: hold the last glasses this long before hiding them
 
   var live = {
@@ -2038,28 +2187,9 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     lastVideoTime: -1, lastTs: 0, lastSeen: 0, statusText: '', synced: false, lastExposureAt: 0, exposure: 0,
     smoother: new PoseSmoother(),        // 2D fallback
     filter: new HeadPoseFilter(),        // 3D
-    frame: null, frameId: null, loadingId: null, failedId: null
+    frame: null, frameId: null, loadingId: null, failedId: null, retryId: null, retryAt: 0,
+    errors: 0, startedAt: 0, seenFace: false, swapping: false
   };
-
-  var liveLandmarkerPromise = null;
-  function getLiveLandmarker() {
-    if (!liveLandmarkerPromise) {
-      liveLandmarkerPromise = loadVision().then(function (vision) {
-        return vision.FilesetResolver.forVisionTasks(MP_WASM).then(function (fileset) { return [vision, fileset]; });
-      }).then(function (pair) {
-        var vision = pair[0], fileset = pair[1];
-        function make(delegate) {
-          return vision.FaceLandmarker.createFromOptions(fileset, {
-            baseOptions: { modelAssetPath: MP_MODEL, delegate: delegate },
-            runningMode: 'VIDEO',
-            numFaces: 1
-          });
-        }
-        return make('GPU').catch(function () { return make('CPU'); });
-      }).catch(function (e) { liveLandmarkerPromise = null; throw e; });
-    }
-    return liveLandmarkerPromise;
-  }
 
   function setLiveStatus(text) {
     text = text || '';
@@ -2132,7 +2262,8 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     live.smoother.reset();
     live.filter.reset();
     live.lastVideoTime = -1;
-    live.frame = null; live.frameId = null; live.loadingId = null; live.failedId = null;
+    live.frame = null; live.frameId = null; live.loadingId = null; live.failedId = null; live.retryId = null; live.swapping = false;
+    trackingPercentCb = null;
     setLiveStatus('');
     setLiveRunningUi(false);
   }
@@ -2154,6 +2285,10 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     liveViewport.classList.remove('no-face');
     syncStage();
     setLiveStatus(t('live.starting'));
+    // everything loads alongside the camera's permission question, not after it
+    var trackerReady = getFaceTracker('VIDEO');
+    trackerReady.catch(function () { /* handled below */ });
+    ensureRenderer().then(function (r) { if (r && token === live.token && activeFrameId) arUseFrame(activeFrameId); });
 
     var size = { width: { ideal: 1280 }, height: { ideal: 720 } };
     var video = deviceId
@@ -2174,23 +2309,25 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       if (token !== live.token) throw CANCELLED;
       if (liveVideo.videoWidth && liveVideo.videoHeight) liveViewport.style.setProperty('--cam-ar', liveVideo.videoWidth + ' / ' + liveVideo.videoHeight);
       stage = 'model';
-      setLiveStatus(liveLandmarkerPromise ? t('live.loading') : t('live.loadingFirst'));
-      // the 3D renderer loads alongside the tracking model; it never blocks the start
-      return Promise.all([getLiveLandmarker(), ensureRenderer()]);
-    }).then(function (loaded) {
+      var showProgress = function (pct) { if (token === live.token && !live.running) setLiveStatus(t('live.loadingPct', { n: pct })); };
+      if (tracker) setLiveStatus(t('live.loading'));
+      else { showProgress(trackingPercent()); trackingPercentCb = showProgress; }
+      return trackerReady;
+    }).then(function (landmarker) {
+      trackingPercentCb = null;
       if (token !== live.token) throw CANCELLED;
-      var landmarker = loaded[0];
-      if (loaded[1]) {
-        loaded[1].attach(liveViewport);
-        loaded[1].resetFaceFit();
-        loaded[1].setFit(liveFit.value / 100);
-        loaded[1].setVisible(true);
-      }
+      // give the 3D view a moment to be ready too, but never wait for it: until
+      // it is, the frame is drawn flat
+      return withTimeout(ensureRenderer(), 2500).catch(function () { return null; }).then(function () { return landmarker; });
+    }).then(function (landmarker) {
+      if (token !== live.token) throw CANCELLED;
+      attachLiveRenderer();
       live.filter.reset();
       live.exposure = 0; live.lastExposureAt = 0;
       live.landmarker = landmarker;
       live.running = true;
-      live.lastSeen = performance.now();
+      live.lastSeen = live.startedAt = performance.now();
+      live.errors = 0; live.seenFace = false; live.swapping = false;
       live.lastVideoTime = -1;
       live.overlayOn = true;
       syncLiveToggle();
@@ -2215,15 +2352,48 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     });
   }
 
+  // Puts the 3D view over the live picture, as soon as there is one.
+  function attachLiveRenderer() {
+    var r = ar.renderer;
+    if (!r || r.canvas.parentNode === liveViewport) return;
+    r.attach(liveViewport);
+    r.resetFaceFit();
+    r.setFit(liveFit.value / 100);
+    r.setVisible(true);
+    if (live.exposure) r.setExposure(live.exposure);
+  }
+
+  // Replaces a tracker that doesn't work on this phone, without stopping the camera.
+  function swapLiveTracker(why) {
+    if (live.swapping || !useCpuTracking(why)) return;
+    var token = live.token;
+    live.swapping = true;
+    setLiveStatus(t('live.loading'));
+    getFaceTracker('VIDEO').then(function (lm) {
+      if (token !== live.token) return;
+      live.landmarker = lm; live.errors = 0; live.swapping = false;
+      live.lastSeen = performance.now();
+    }).catch(function (e) {
+      console.error('Face tracking could not be restarted', e);
+      if (token !== live.token) return;
+      stopLive();
+      showLiveError('cam.model');
+    });
+  }
+
   function loadLiveFrame(id) {
     if (live.loadingId === id || live.failedId === id) return;
+    if (live.retryId === id && performance.now() < live.retryAt) return;
     live.loadingId = id;
     getFullFrameData(id).then(function (full) {
       if (live.loadingId !== id) return;
-      live.frame = full; live.frameId = id; live.loadingId = null;
+      live.frame = full; live.frameId = id; live.loadingId = null; live.retryId = null;
     }).catch(function (e) {
       console.error('Could not load frame for live try-on', e);
-      if (live.loadingId === id) { live.loadingId = null; live.failedId = id; }
+      if (live.loadingId !== id) return;
+      live.loadingId = null;
+      if (e && e.permanent) live.failedId = id;
+      else { live.retryId = id; live.retryAt = performance.now() + FRAME_RETRY_MS; }
     });
   }
 
@@ -2247,17 +2417,27 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     var g = liveCanvas.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(v, 0, 0, liveCanvas.width, liveCanvas.height);
+    if (live.swapping) return;                  // the picture carries on meanwhile
     if (!live.synced) { live.synced = true; liveViewport.classList.add('synced'); }
 
     var result;
     try { result = live.landmarker.detectForVideo(liveCanvas, ts); }
-    catch (e) { console.error('Face tracking error', e); return; }
+    catch (e) {
+      if (!live.errors) console.error('Face tracking error', e);
+      if (++live.errors < 5) return;
+      if (!trackerCpuOnly) swapLiveTracker('it keeps failing');
+      else { stopLive(); showLiveError('cam.model'); }
+      return;
+    }
+    live.errors = 0;
+    if (!ar.failed) { if (ar.renderer) attachLiveRenderer(); else ensureRenderer(); }
 
     var lm = result && result.faceLandmarks && result.faceLandmarks[0];
     var raw = lm ? poseFromLandmarks(lm, v.videoWidth, v.videoHeight) : null;
     var r3 = ar.renderer && ar.renderer.canvas.parentNode === liveViewport ? ar.renderer : null;
 
     if (!raw) {
+      if (!live.seenFace && !trackerCpuOnly && now - live.startedAt > NO_FACE_SWAP_MS) { swapLiveTracker('no face found'); return; }
       if (now - live.lastSeen > FACE_LOST_GRACE_MS) {
         live.smoother.reset();
         live.filter.reset();
@@ -2270,6 +2450,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       return;
     }
     live.lastSeen = now;
+    live.seenFace = true;
     if (live.noFace) { live.noFace = false; liveViewport.classList.remove('no-face'); }
 
     if (!activeFrameId) { if (r3) r3.clear(); setLiveStatus(t('live.choose')); return; }
@@ -2281,8 +2462,9 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     if (r3 && !flat && ar.failedKey !== activeFrameId) {
       if (ar.frameKey !== activeFrameId) {
         r3.clear();
+        if (ar.retryKey === activeFrameId && now < ar.retryAt) { setLiveStatus(t('live.retrying')); return; }
         arUseFrame(activeFrameId);
-        setLiveStatus(t('live.preparing'));
+        setLiveStatus(t(ar.retryKey === activeFrameId || now - ar.loadingSince > SLOW_FRAME_MS ? 'live.retrying' : 'live.preparing'));
         return;
       }
       var pose3 = estimateHeadPose(lm, v.videoWidth, v.videoHeight);
@@ -2305,7 +2487,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
 
     // 2D fallback (no WebGL, or this frame can't be built in 3D)
     if (live.failedId === activeFrameId) { setLiveStatus(t('live.cantShow')); return; }
-    if (live.frameId !== activeFrameId) { loadLiveFrame(activeFrameId); setLiveStatus(t('live.loadingFrame')); return; }
+    if (live.frameId !== activeFrameId) { loadLiveFrame(activeFrameId); setLiveStatus(t(live.retryId === activeFrameId ? 'live.retrying' : 'live.loadingFrame')); return; }
 
     var pose = live.smoother.update(raw, now);
     var tf = frameTransform(live.frame, pose, liveFit.value / 100 * trueSizeFactor(activeFrameId));
@@ -3235,6 +3417,8 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
 
   function selectFrame(id, opts) {
     activeFrameId = id;
+    ar.retryAt = 0; live.retryAt = 0;      // choosing a frame asks for it straight away
+    if (photoErrorKey === 'photo.frame') showPhotoError('');
     live.overlayOn = true;
     photoOverlayOn = true;
     syncLiveToggle();
@@ -3247,6 +3431,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     updateSelectedBanner();
     updateTryOnHint();
     redrawFacePreview();
+    warmFrame();
   }
 
   // ---------- catalogue sources: the demo and participating shops ----------
@@ -3341,23 +3526,26 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     if (!batch.length) return;
     var ids = [], known = {};
     batch.forEach(function (q) { if (ids.indexOf(q.id) === -1) { ids.push(q.id); var e = entryMap[q.id]; if (e && e.updatedMs) known[q.id] = e.updatedMs; } });
-    backend.getPublicProducts(ids, known).then(function (res) {
-      var dropped = false;
-      batch.forEach(function (q) {
-        var p = res[q.id], e = entryMap[q.id];
-        if (p && e) {
-          Object.assign(e, productEntry(p));
-          fillThumbs(e);
-        } else if (p === null) {
-          dropEntry(q.id); dropped = true; e = null;
-        }
-        delete fullWaiters[q.id];
-        q.resolve(e && !e.lite ? e : (p === null ? null : e || null));
+    // each card fills in as its own product arrives; one slow answer doesn't
+    // hold up the others
+    ids.forEach(function (id) {
+      var mine = batch.filter(function (q) { return q.id === id; });
+      function settle(v) { delete fullWaiters[id]; mine.forEach(function (q) { q.resolve(v); }); }
+      retry(function () {
+        var k = {}; if (known[id]) k[id] = known[id];
+        return withTimeout(backend.getPublicProducts([id], k), 15000, 'A frame').then(function (res) {
+          if (res[id] === undefined) throw new Error('Frame ' + id + ' not loaded');
+          return res[id];
+        });
+      }, 3, 1000).then(function (p) {
+        var e = entryMap[id];
+        if (p && e) { Object.assign(e, productEntry(p)); fillThumbs(e); settle(e); return; }
+        if (p === null) { dropEntry(id); settle(null); scheduleCatalogRefresh(); return; }
+        settle(e || null);
+      }).catch(function (err) {
+        console.warn('Could not load a frame', err);
+        settle(entryMap[id] || null);
       });
-      if (dropped) scheduleCatalogRefresh();
-    }).catch(function (err) {
-      console.warn('Could not load frames', err);
-      batch.forEach(function (q) { delete fullWaiters[q.id]; q.resolve(entryMap[q.id] || null); });
     });
   }
 
@@ -3716,7 +3904,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     var card = document.createElement(opts.link ? 'a' : 'div');
     card.className = 'shop-card' + (opts.full ? ' full' : '');
     if (opts.link) card.href = hashFor({ name: 'browse', source: 'shop:' + shop.id });
-    var h = document.createElement(opts.full ? 'p' : 'h3');
+    var h = document.createElement(opts.full ? 'p' : 'h2');
     h.className = 'shop-name';
     h.textContent = shop.name;
     card.appendChild(h);
@@ -3824,7 +4012,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   function previewProduct(p) {
     var e = productEntry(p);
     entryMap[e.id] = e;
-    delete fullDataCache[e.id];
+    forgetFullFrameData(e.id);
     arForget(e.id);
     previewIds[e.id] = true;
     navigate({ name: 'detail', id: e.id });
@@ -3834,7 +4022,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     var e = entryMap[id];
     // the shop's catalogue is read again (with its fresh index) next time it's shown
     if (e && e.shopId && (sourceKey === 'shop:' + e.shopId || sourceKey === 'all')) sourceKey = null;
-    delete entryMap[id]; delete fullDataCache[id]; arForget(id);
+    delete entryMap[id]; forgetFullFrameData(id); arForget(id);
     catalogIndex = catalogIndex.filter(function (x) { return x.id !== id; });
   }
 
@@ -4487,7 +4675,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     draftEntry = null;
     draftBanner.style.display = 'none';
     arForget(DRAFT_ID);
-    delete fullDataCache[DRAFT_ID];
+    forgetFullFrameData(DRAFT_ID);
     if (live.frameId === DRAFT_ID) { live.frame = null; live.frameId = null; }
     if (activeFrameId === DRAFT_ID) {
       activeFrameId = null;

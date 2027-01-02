@@ -908,3 +908,11 @@ body.shop-account #mainNav, body.shop-account .heart-btn, body.shop-account #pic
 .frame-calib-viewport canvas.brushing { touch-action: none; }
 .guide-sub { font-size: 1rem; margin: 12px 0 4px; }
 #photoGuide { margin-top: 16px; }
+
+/* phones: the heart sits above the glasses on a card, not over them */
+@media (max-width: 520px) {
+  .frame-card-media { aspect-ratio: 4 / 3; }
+  .frame-card-media img { inset: 40px 0 6px; height: calc(100% - 46px); }
+  .card-heart { top: 4px; right: 4px; width: 40px; height: 40px; }
+  body.shop-account .frame-card-media img { inset: 0; height: 82%; }
+}
