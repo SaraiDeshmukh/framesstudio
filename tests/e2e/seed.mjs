@@ -32,7 +32,7 @@ export function buildSeed(shops) {
   seed['admins/admin1'] = { email: 'admin@example.com' };
   seed['config/platform'] = { applicationsOpen: true, updatedAt: ts(t0), updatedBy: 'admin' };
   seed['config/demo'] = { hidden: [], updatedAt: ts(t0), updatedBy: 'admin' };
-  seed['config/legal'] = { retailerTerms: { version: '1.0', date: '2026-10-12' }, privacy: { version: '1.0', date: '2026-10-12' }, updatedAt: ts(t0), updatedBy: 'admin' };
+  seed['config/legal'] = { retailerTerms: { version: '1.0', date: '2026-10-12' }, privacy: { version: '1.1', date: '2027-01-02' }, updatedAt: ts(t0), updatedBy: 'admin' };
   // the demo frames' pictures, one cut-out document each, shared by the test products
   const assets = DEMO_FRAMES.map((f, k) => {
     const fid = 'demo' + k + '__cutout-1';
@@ -48,7 +48,7 @@ export function buildSeed(shops) {
     seed['shops/' + shopId] = { name: s.name, city: 'Amravati', phone: '+91 98765 43210', status: s.status || 'approved', ownerUid: shopId, createdAt: ts(t0 + (n++) * 1000), updatedAt: ts(t0) };
     seed['shopPrivate/' + shopId] = { ownerName: 'Owner', createdAt: ts(t0), updatedAt: ts(t0) };
     seed['acceptances/' + shopId + '_retailerTerms_1.0'] = { uid: shopId, doc: 'retailerTerms', version: '1.0', acceptedAt: ts(t0) };
-    seed['acceptances/' + shopId + '_privacy_1.0'] = { uid: shopId, doc: 'privacy', version: '1.0', acceptedAt: ts(t0) };
+    seed['acceptances/' + shopId + '_privacy_1.1'] = { uid: shopId, doc: 'privacy', version: '1.1', acceptedAt: ts(t0) };
     const items = {};
     for (let i = 0; i < s.count; i++) {
       const id = shopId + 'p' + String(i).padStart(3, '0');

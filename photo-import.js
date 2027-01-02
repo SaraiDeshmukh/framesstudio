@@ -83,7 +83,7 @@ function cleanSize(s) {
 // shopStatus, onProgress(done, total, fid) }. Resolves with counts.
 export function importPackage(B, shopId, pack, opts) {
   opts = opts || {};
-  var res = { total: pack.frames.length, added: 0, skipped: 0, failed: 0, tryOn: 0, published: 0, errors: [] };
+  var res = { total: pack.frames.length, added: 0, skipped: 0, failed: 0, full: false, tryOn: 0, published: 0, errors: [] };
   var done = 0;
   function tick(fid) { done++; if (opts.onProgress) opts.onProgress(done, res.total, fid); }
   return B.loadAllMyProducts(shopId, 5000).then(function (existing) {
@@ -93,11 +93,14 @@ export function importPackage(B, shopId, pack, opts) {
       return chain.then(function () {
         if (!fr.ok) { res.failed++; res.errors.push(fr.fid + ': files missing'); tick(fr.fid); return; }
         if (have[fr.legacyId]) { res.skipped++; tick(fr.fid); return; }
+        if (res.full) { res.failed++; tick(fr.fid); return; }
         return importOne(B, shopId, pack, fr, opts).then(function (w) {
           res.added++; if (fr.tryOn) res.tryOn++; if (w && w.public) res.published++;
         }).catch(function (e) {
           console.error('Could not import ' + fr.fid, e);
-          res.failed++; res.errors.push(fr.fid + ': ' + ((e && (e.code || e.message)) || e));
+          res.failed++;
+          if (e && e.code === 'shop-full') res.full = true;
+          else res.errors.push(fr.fid + ': ' + ((e && (e.code || e.message)) || e));
         }).then(function () { tick(fr.fid); });
       });
     }, Promise.resolve());
@@ -151,6 +154,7 @@ function importOne(B, shopId, pack, fr, opts) {
     var current = Object.assign({ id: id, shopId: shopId, moderation: { state: 'ok' } }, base);
     return B.saveProduct(current, changes, opts.shopStatus);
   }).catch(function (e) {
+    if (e && e.code === 'shop-full') throw e;     // nothing was written
     // nothing half-made is left behind
     B.deleteFiles(uploaded);
     return B.deleteProduct({ id: id, shopId: shopId, public: false, images: {} }).catch(function () {}).then(function () { throw e; });

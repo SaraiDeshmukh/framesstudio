@@ -4,7 +4,7 @@
 import { test, before, beforeEach, after } from 'node:test';
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, getDoc, setDoc, updateDoc, writeBatch, serverTimestamp, FieldPath } from 'firebase/firestore';
-import { makeEnv, seed, ADMIN, A, B, P, S, VERIFIED, draft, pricing } from './helpers.mjs';
+import { makeEnv, seed, ADMIN, A, B, P, S, VERIFIED, addProduct, draft, pricing } from './helpers.mjs';
 
 var env;
 before(async function () { env = await makeEnv(); });
@@ -22,7 +22,7 @@ function file(shopId, productId, kind) {
 test('the admin creates a frame for a shop, adds its pictures and publishes it without a price', async function () {
   var db = as(ADMIN, VERIFIED);
   var id = 'adm1';
-  await assertSucceeds(setDoc(doc(db, 'products', id), draft(A, { name: 'Tiger 004 rectangle', sku: '004', brand: 'Tiger Eyewear',
+  await assertSucceeds(addProduct(db, id, draft(A, { name: 'Tiger 004 rectangle', sku: '004', brand: 'Tiger Eyewear',
     tags: { shape: 'rectangle', color: 'black', gender: 'mens', rim: 'fullrim', free: [] }, size: { eye: 47, bridge: 18, temple: 138 },
     frameType: 'eyeglasses', material: 'Metal', legacyId: 'pkg:x:p04a', tryOn: { status: 'pending' } })));
   await assertSucceeds(setDoc(doc(db, 'productFiles', id + '__cutout-1'), file(A, id)));
@@ -49,7 +49,7 @@ test('the admin creates a frame for a shop, adds its pictures and publishes it w
 
 test('the admin can\'t move a frame to another shop, fake its moderation or dates, or skip the checks', async function () {
   var db = as(ADMIN, VERIFIED);
-  await assertSucceeds(setDoc(doc(db, 'products', 'adm2'), draft(A)));
+  await assertSucceeds(addProduct(db, 'adm2', draft(A)));
   await assertFails(updateDoc(doc(db, 'products', 'adm2'), { shopId: B, updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(db, 'products', 'adm2'), { createdAt: new Date(0), updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(db, 'products', 'adm2'), { name: 'x'.repeat(81), updatedAt: serverTimestamp() }));
@@ -59,20 +59,20 @@ test('the admin can\'t move a frame to another shop, fake its moderation or date
   await assertSucceeds(updateDoc(doc(db, 'products', 'adm2'), { pricing: pricing({ confirmed: false }), availability: 'in_stock', updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(db, 'products', 'adm2'), { status: 'published', public: true, images: { thumb: { path: path(A, 'adm2', 'assets', 't.webp'), data: THUMB } }, updatedAt: serverTimestamp() }));
   // new products start without photos, and with moderation ok
-  await assertFails(setDoc(doc(db, 'products', 'adm3'), draft(A, { images: { thumb: { path: path(A, 'adm3', 'assets', 't.webp'), data: THUMB } } })));
-  await assertFails(setDoc(doc(db, 'products', 'adm4'), draft(A, { moderation: { state: 'suspended' } })));
+  await assertFails(addProduct(db, 'adm3', draft(A, { images: { thumb: { path: path(A, 'adm3', 'assets', 't.webp'), data: THUMB } } })));
+  await assertFails(addProduct(db, 'adm4', draft(A, { moderation: { state: 'suspended' } })));
 });
 
 test('the admin can\'t add frames to a suspended shop', async function () {
   var db = as(ADMIN, VERIFIED);
-  await assertFails(setDoc(doc(db, 'products', 'adm5'), draft(S)));
-  await assertSucceeds(setDoc(doc(db, 'products', 'adm6'), draft(P)));     // pending: prepared, not shown
+  await assertFails(addProduct(db, 'adm5', draft(S)));
+  await assertSucceeds(addProduct(db, 'adm6', draft(P)));     // pending: prepared, not shown
 });
 
 test('other retailers still can\'t add frames or pictures to someone else\'s shop', async function () {
   var bdb = as(B, VERIFIED);
-  await assertFails(setDoc(doc(bdb, 'products', 'x9'), draft(A)));
-  await assertSucceeds(setDoc(doc(as(ADMIN, VERIFIED), 'products', 'adm7'), draft(A)));
+  await assertFails(addProduct(bdb, 'x9', draft(A)));
+  await assertSucceeds(addProduct(as(ADMIN, VERIFIED), 'adm7', draft(A)));
   await assertFails(setDoc(doc(bdb, 'productFiles', 'adm7__c-1'), file(A, 'adm7')));
   await assertFails(setDoc(doc(bdb, 'productFiles', 'adm7__c-2'), file(B, 'adm7')));
   await assertFails(updateDoc(doc(bdb, 'products', 'adm7'), { name: 'Hacked', updatedAt: serverTimestamp() }));

@@ -6,5 +6,5 @@
 export var LEGAL_DOCS = {
   customerTerms: { version: '1.0', date: '2026-10-12', url: 'legal/customer-terms.html' },
   retailerTerms: { version: '1.0', date: '2026-10-12', url: 'legal/retailer-terms.html' },
-  privacy: { version: '1.0', date: '2026-10-12', url: 'legal/privacy.html' }
+  privacy: { version: '1.1', date: '2027-01-02', url: 'legal/privacy.html' }
 };

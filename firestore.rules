@@ -166,6 +166,47 @@ service cloud.firestore {
       allow delete: if isOwner(shopId) || isAdmin();
     }
 
+    // ---------- how many frames each shop has ----------
+    // Rules can't count documents, so shopCounts/{shopId}.n keeps the number.
+    // A new frame is only accepted together (in one batch) with a write here
+    // that names it in `last`; such a write has to raise n by exactly 1 and
+    // never past maxFrames(). n only goes down together with the deletion of
+    // one of the shop's frames. The first count is written once by the shop's
+    // page (shops older than this rule); the shop can't delete or reset it.
+    // The admin can correct it. Most of the checking is here and not on the
+    // product, whose own checks are already close to the evaluation limit.
+    //
+    // To change the limit: this number and MAX_FRAMES in backend.js.
+    function maxFrames() { return 250; }
+    function countAfter(shopId) { return getAfter(/databases/$(database)/documents/shopCounts/$(shopId)).data; }
+    function countedIn(shopId, productId) {
+      let c = countAfter(shopId);
+      return c.last == productId && c.updatedAt == request.time;
+    }
+    function countShapeOk(d) {
+      return d.keys().hasOnly(['n', 'last', 'updatedAt']) && d.n is int && d.n >= 0 && d.n <= 100000
+        && d.last is string && d.last.size() <= 40 && d.updatedAt == request.time;
+    }
+    function countStepOk(d, old, shopId) {
+      return (d.n == old.n + 1 && d.n <= maxFrames() && d.last != '')
+        // one down: the frame was this shop's and is gone afterwards (and the
+        // whole batch takes off only one)
+        || (d.n == old.n - 1 && countAfter(shopId).n == d.n
+            && get(/databases/$(database)/documents/shopCounts/$(shopId)).data.n == d.n + 1
+            && get(/databases/$(database)/documents/products/$(d.last)).data.shopId == shopId
+            && !existsAfter(/databases/$(database)/documents/products/$(d.last)));
+    }
+    match /shopCounts/{shopId} {
+      allow get: if isOwner(shopId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if newData().last == '' && countShapeOk(newData())
+        && (isAdmin() || (isOwner(shopId) && exists(/databases/$(database)/documents/shops/$(shopId))));
+      allow update: if countShapeOk(newData()) && (isOwner(shopId) || isAdmin())
+        && countStepOk(newData(), oldData(), shopId);
+      allow update: if isAdmin() && newData().last == '' && countShapeOk(newData());
+      allow delete: if isAdmin();
+    }
+
     // ---------- products ----------
     // Firestore stops evaluating a request after 1,000 expressions, so these
     // checks are written to be cheap: on an update only the fields that change
@@ -293,6 +334,7 @@ service cloud.firestore {
         && fieldsOk(p, ks, productId)
         && shopStatusNow(uid()) in ['pending', 'approved']
         && acceptedNow('retailerTerms')
+        && countedIn(uid(), productId)
         && p.public == shouldBePublic(p);
     }
     // The retailer edits their own product. The shop, the admin's moderation
@@ -321,6 +363,7 @@ service cloud.firestore {
         && p.get('images', {}).size() == 0
         && fieldsOk(p, ks, productId)
         && shopStatusNow(p.shopId) in ['pending', 'approved']
+        && countedIn(p.shopId, productId)
         && p.public == shouldBePublic(p);
     }
     function adminProductEditOk(p, old, productId) {
@@ -489,9 +532,10 @@ service cloud.firestore {
 
     // ---------- the original single-shop library (before shops existed) ----------
     // Kept so a shop can import its old frames. Only the account that owns them
-    // can read or write them.
+    // can read or delete them, and nobody can add anything: this area has no
+    // limits on size or number.
     match /users/{userId}/{document=**} {
-      allow read, write: if signedIn() && uid() == userId;
+      allow read, delete: if signedIn() && uid() == userId;
     }
   }
 }

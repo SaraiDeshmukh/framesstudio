@@ -14,7 +14,7 @@ should look at, plus the blanks that still have to be filled in.
   company/firm.)
 - Support email, grievance officer (name, designation, contact), privacy contact.
 - Firestore location (and Cloud Storage's, if turned on later) from the Firebase console, for the privacy policy.
-- Retention periods (accounts after closure, acceptance records, audit log, reports, anonymous reporter accounts).
+- Retention periods: the privacy policy (1.1) commits to 30 days for closed accounts, 3 years for acceptance records and the audit log, and 12 months for dealt-with reports and their anonymous ids. Nothing deletes these by itself: do it by hand, at least once a year. Confirm the periods.
 - Complaint acknowledgement and resolution times; appeal time for shops.
 - City for courts / choice of arbitration; any liability cap; scope of indemnity.
 
@@ -31,7 +31,7 @@ them now is still the right call.
   Board. s.5(3): the notice must be available in English or any Eighth Schedule
   language on request — Hindi and Marathi versions should be **professionally
   translated** (the site's interface translations were AI-written).
-- **Grounds (s.6 consent / s.7 legitimate uses).** Decide the ground for each
+- **Grounds (s.6 consent / s.7 legitimate uses).** The policy relies on consent at application. Confirm, or decide the ground for each
   purpose (account, public listing, acceptance records, audit log, reports).
 - **Customers' camera images.** The platform supplies code that processes the
   image on the user's own device and never receives it. Confirm the view that

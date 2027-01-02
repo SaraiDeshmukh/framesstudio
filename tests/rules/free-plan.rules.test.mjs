@@ -7,7 +7,7 @@ import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, writeBatch, serverTimestamp, deleteField, FieldPath
 } from 'firebase/firestore';
-import { makeEnv, seed, ADMIN, A, B, P, S, CUSTOMER, VERIFIED, ANON, draft, pricing } from './helpers.mjs';
+import { makeEnv, seed, ADMIN, A, B, P, S, CUSTOMER, VERIFIED, ANON, addProduct, draft, pricing } from './helpers.mjs';
 
 var env;
 before(async function () { env = await makeEnv(); });
@@ -118,7 +118,8 @@ test('the fullest free-plan product fits within the rules\' evaluation limits', 
     pricing: pricing({ taxMode: 'exclusive', taxRate: 12.5, salePaise: 199900, hsn: '9003' }),
     tryOn: { status: 'pending' }
   };
-  await assertSucceeds(setDoc(doc(a, 'products', id), draft(A, details)));
+  await assertSucceeds(addProduct(a, id, draft(A, details)));
+  await assertSucceeds(addProduct(as(ADMIN, VERIFIED), 'fp2', draft(A, Object.assign({}, details, { sku: 'SKU-fp2' }))));
   var images = freeImages(A, id, {
     thumb: { path: path(A, id, 'assets', 'thumb-1.webp'), w: 260, h: 260, bytes: 29000, data: thumbData(39900) },
     side: { path: path(A, id, 'assets', 'side-1.png'), w: 600, h: 200, bytes: 50000, fid: id + '__side-1' }

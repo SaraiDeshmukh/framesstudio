@@ -2,7 +2,7 @@
 // emulators (npm run test:rules), never against the real project.
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { serverTimestamp } from 'firebase/firestore';
+import { serverTimestamp, doc, writeBatch, increment } from 'firebase/firestore';
 
 export var PROJECT_ID = 'demo-frame-studio';
 
@@ -68,12 +68,21 @@ export function shop(uid, status, over) {
   }, over || {});
 }
 
+// Adds a product the way the app does: with the shop's frame number going up
+// in the same batch. `over` changes what is written to shopCounts.
+export function addProduct(db, id, data, over) {
+  var b = writeBatch(db);
+  b.set(doc(db, 'products', id), data);
+  b.set(doc(db, 'shopCounts', data.shopId), Object.assign({ n: increment(1), last: id, updatedAt: serverTimestamp() }, over || {}), { merge: true });
+  return b.commit();
+}
+
 // Seeds the world the tests start from (rules switched off while seeding).
 export async function seed(env) {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async function (ctx) {
     var db = ctx.firestore();
-    var { doc, setDoc } = await import('firebase/firestore');
+    var { setDoc } = await import('firebase/firestore');
     await setDoc(doc(db, 'admins', ADMIN), { email: 'admin@example.com' });
     await setDoc(doc(db, 'config', 'legal'), {
       retailerTerms: { version: '1.0', date: '2026-10-12' }, customerTerms: { version: '1.0', date: '2026-10-12' },
@@ -93,6 +102,7 @@ export async function seed(env) {
     await setDoc(doc(db, 'products', 'pB2'), draft(B));
     await setDoc(doc(db, 'products', 'pP1'), complete(P, 'pP1', { status: 'published', public: false }));
     await setDoc(doc(db, 'products', 'pS1'), complete(S, 'pS1', { status: 'published', public: false }));
+    for (var c of [[A, 2], [B, 2], [P, 1], [S, 1]]) await setDoc(doc(db, 'shopCounts', c[0]), { n: c[1], last: '', updatedAt: serverTimestamp() });
     await setDoc(doc(db, 'users', A, 'frames', 'old1'), { tags: {} });
   });
 }

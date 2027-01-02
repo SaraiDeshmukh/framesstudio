@@ -24,8 +24,8 @@ var visionModule = null, rendererModule = null, extractModule = null, partnerMod
 function loadVision() { return visionModule || (visionModule = import(MEDIAPIPE_URL).catch(function (e) { visionModule = null; throw e; })); }
 function loadRenderer() { return rendererModule || (rendererModule = import('./ar-renderer.js?v=2').catch(function (e) { rendererModule = null; throw e; })); }
 function loadExtract() { return extractModule || (extractModule = import('./frame-extract.js').catch(function (e) { extractModule = null; throw e; })); }
-function loadPartner() { return partnerModule || (partnerModule = import('./partner.js?v=6').catch(function (e) { partnerModule = null; throw e; })); }
-function loadAdmin() { return adminModule || (adminModule = import('./admin.js?v=3').catch(function (e) { adminModule = null; throw e; })); }
+function loadPartner() { return partnerModule || (partnerModule = import('./partner.js?v=7').catch(function (e) { partnerModule = null; throw e; })); }
+function loadAdmin() { return adminModule || (adminModule = import('./admin.js?v=4').catch(function (e) { adminModule = null; throw e; })); }
 function createTryOnRenderer() { return loadRenderer().then(function (m) { return m.createTryOnRenderer(); }); }
 
 // Privacy, in short (details in legal/privacy.html and README):
@@ -4702,7 +4702,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
 
   function legacyImport(onProgress) {
     if (!currentUser) return Promise.reject(new Error('Not signed in'));
-    var uid = currentUser.uid, shopStatus = null, done = 0, imported = 0, skipped = 0, failed = 0;
+    var uid = currentUser.uid, shopStatus = null, done = 0, imported = 0, skipped = 0, failed = 0, full = false;
     return Promise.all([backend.getShop(uid), backend.legacyFrames(uid), backend.loadAllMyProducts(uid)]).then(function (r) {
       shopStatus = r[0] ? r[0].status : null;
       var already = {};
@@ -4711,11 +4711,13 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       return frames.reduce(function (chain, f) {
         return chain.then(function () {
           if (already[f.id]) { skipped++; done++; if (onProgress) onProgress(done, frames.length); return; }
+          if (full) { failed++; done++; return; }
           return importOne(uid, f, shopStatus).then(function () { imported++; }).catch(function (e) {
+            full = !!e && e.code === 'shop-full';
             console.error('Could not import frame ' + f.id, e); failed++;
           }).then(function () { done++; if (onProgress) onProgress(done, frames.length); });
         });
-      }, Promise.resolve()).then(function () { return { total: frames.length, imported: imported, skipped: skipped, failed: failed }; });
+      }, Promise.resolve()).then(function () { return { total: frames.length, imported: imported, skipped: skipped, failed: failed, full: full }; });
     });
   }
 

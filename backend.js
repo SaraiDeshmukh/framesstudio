@@ -496,6 +496,54 @@ function stripUndefined(o) {
 // A new product id (Firestore's random id), so files can be uploaded under it.
 export function newProductId() { return doc(collection(db, 'products')).id; }
 
+// ---------- how many frames a shop has (shopCounts/{shopId}, see firestore.rules) ----------
+// Every new frame raises the number and every deleted one lowers it, in the
+// same batch, so the rules can refuse frame 251.
+
+// The most frames (of any status) one shop can have. Enforced by firestore.rules:
+// to change it, change maxFrames() there too and deploy the rules.
+export var MAX_FRAMES = 250;
+var counts = {};    // shopId -> promise of { n }, or of null while the rules don't know shopCounts yet
+function countRef(shopId) { return doc(db, 'shopCounts', shopId); }
+function countProducts(shopId) { return gc(query(collection(db, 'products'), where('shopId', '==', shopId))); }
+function readCount(shopId) {
+  return gd(countRef(shopId)).then(function (s) { return s.exists() ? { n: s.data().n } : null; });
+}
+function shopCount(shopId) {
+  if (!counts[shopId]) {
+    counts[shopId] = readCount(shopId).then(function (c) {
+      if (c) return c;
+      // the first time: count what is there
+      return countProducts(shopId).then(function (n) {
+        return setDoc(countRef(shopId), { n: n, last: '', updatedAt: serverTimestamp() }).then(function () { stats.writes++; return { n: n }; });
+      }).catch(function (e) {
+        // another tab may have written it just before
+        return readCount(shopId).then(function (c2) { if (c2) return c2; throw e; });
+      });
+    }).catch(function (e) {
+      delete counts[shopId];
+      if (e && e.code === 'permission-denied') return null;
+      throw e;
+    });
+  }
+  return counts[shopId];
+}
+// How many frames the shop has, or null when that isn't known (one read a visit).
+export function shopFrameCount(shopId) { return shopCount(shopId).then(function (c) { return c && c.n; }, function () { return null; }); }
+function countOp(batch, shopId, productId, by) {
+  batch.set(countRef(shopId), { n: increment(by), last: productId, updatedAt: serverTimestamp() }, { merge: true });
+}
+function shopFull() { return Object.assign(new Error('This shop already has ' + MAX_FRAMES + ' frames'), { code: 'shop-full' }); }
+// The shop's number for adding a frame; refuses when the shop is full (after
+// checking again, in case frames were deleted on another device).
+function countForAdding(shopId) {
+  return shopCount(shopId).then(function (c) {
+    if (!c || c.n < MAX_FRAMES) return c;
+    delete counts[shopId];
+    return shopCount(shopId).then(function (c2) { if (c2 && c2.n >= MAX_FRAMES) throw shopFull(); return c2; });
+  });
+}
+
 // Creates a product owned by the signed-in shop. `public` is worked out the
 // same way the rules do, from the product and the shop's status.
 export function createProduct(uid, id, data, shopStatus) {
@@ -506,14 +554,18 @@ export function createProduct(uid, id, data, shopStatus) {
   p.createdAt = serverTimestamp();
   p.updatedAt = serverTimestamp();
   stripUndefined(p);
-  function build(withIndex) {
-    var b = writeBatch(db);
-    b.set(doc(db, 'products', id), p);
-    if (withIndex) indexOp(b, uid, id, indexItem(p, serverTimestamp(), serverTimestamp()));
-    return b;
-  }
-  var op = p.public ? commitWithIndex(build(true), function () { return build(false); }, uid, 2) : commit(build(false));
-  return op.then(function () { if (p.public) forgetCatalogueIndex(uid); return id; });
+  return countForAdding(uid).then(function (c) {
+    function build(withIndex) {
+      var b = writeBatch(db);
+      b.set(doc(db, 'products', id), p);
+      if (c) countOp(b, uid, id, 1);
+      if (withIndex) indexOp(b, uid, id, indexItem(p, serverTimestamp(), serverTimestamp()));
+      return b;
+    }
+    var n = c ? 2 : 1;
+    var op = p.public ? commitWithIndex(build(true), function () { return build(false); }, uid, n + 1) : commit(build(false), n);
+    return op.then(function () { if (c) c.n++; }, function (e) { delete counts[uid]; throw e; });
+  }).then(function () { if (p.public) forgetCatalogueIndex(uid); return id; });
 }
 
 function samePricing(a, b) {
@@ -557,14 +609,27 @@ export function saveProduct(current, changes, shopStatus) {
 // Removes a product, its index entry and all its stored files.
 export function deleteProduct(p) {
   var files = imageFiles(p);
-  function build(withIndex) {
-    var b = writeBatch(db);
-    b.delete(doc(db, 'products', p.id));
-    if (withIndex) indexOp(b, p.shopId, p.id, null);
-    return b;
+  function remove(c) {
+    function build(withIndex) {
+      var b = writeBatch(db);
+      b.delete(doc(db, 'products', p.id));
+      if (c) countOp(b, p.shopId, p.id, -1);
+      if (withIndex) indexOp(b, p.shopId, p.id, null);
+      return b;
+    }
+    var n = c ? 2 : 1;
+    var op = p.public === true ? commitWithIndex(build(true), function () { return build(false); }, p.shopId, n + 1) : commit(build(false), n);
+    return op.then(function () { if (c) c.n--; });
   }
-  var op = p.public === true ? commitWithIndex(build(true), function () { return build(false); }, p.shopId, 2) : commit(build(false));
-  return op.then(function () {
+  return shopCount(p.shopId).catch(function () { return null; }).then(function (c) {
+    return remove(c).catch(function (e) {
+      // the number must never stop a frame from being deleted (the admin's
+      // shop details put a wrong number right)
+      if (!c) throw e;
+      delete counts[p.shopId];
+      return remove(null);
+    });
+  }).then(function () {
     forgetMine(p.id);
     cacheDelete('p:' + p.id);
     if (p.public === true) forgetCatalogueIndex(p.shopId);
@@ -985,9 +1050,19 @@ export function adminCounts() {
 }
 
 // For the admin's per-shop table: product counts and stored bytes per shop.
+// Also puts the shop's frame number right if it has drifted.
 export function adminShopUsage(shopId) {
   var P = query(collection(db, 'products'), where('shopId', '==', shopId));
-  return getAggregateFromServer(P, { n: count(), bytes: sum('assetBytes') }).then(function (s) { stats.reads++; return s.data(); }).catch(function () { return null; });
+  return getAggregateFromServer(P, { n: count(), bytes: sum('assetBytes') }).then(function (s) {
+    stats.reads++;
+    var d = s.data();
+    readCount(shopId).then(function (c) {
+      if (c && c.n === d.n) return null;
+      delete counts[shopId];
+      return setDoc(countRef(shopId), { n: d.n, last: '', updatedAt: serverTimestamp() }).then(function () { stats.writes++; });
+    }).catch(function (e) { console.warn('Could not check the frame number', e); });
+    return d;
+  }).catch(function () { return null; });
 }
 
 export { tsMillis };

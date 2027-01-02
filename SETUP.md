@@ -47,6 +47,7 @@ npx -y firebase-tools@15.33.0 deploy --only firestore:rules,firestore:indexes --
 - If it asks you to log in, run `npx -y firebase-tools@15.33.0 login --no-localhost`, follow the link, sign in with the same Google account, paste the code back, then run the deploy line again.
 - If it asks whether to delete indexes that aren't in the file, answer **N**.
 - It ends with **Deploy complete!** The indexes then take a few minutes to build (Firestore Database → **Indexes** shows "Building" then "Enabled"); until they're ready, some lists in the dashboards may show an error.
+- **Order when updating:** publish the site first, wait about 10 minutes, then deploy the rules. The rules limit each shop to **250 frames** (any status; also for frames the admin adds), and an older copy of the site can't add frames once they are live. To change the limit, edit `maxFrames()` in `firestore.rules` and `MAX_FRAMES` in `backend.js`, publish, and deploy the rules again. If a shop's number is ever wrong, opening **Admin → Shops → Details** corrects it.
 - Don't add `storage` to the deploy line on Spark: there is no Storage bucket, so that part would fail.
 - Run the same three lines again whenever the rules change in the repository (`git pull` instead of `git clone` the second time).
 

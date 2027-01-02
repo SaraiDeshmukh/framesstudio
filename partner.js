@@ -72,7 +72,7 @@ export function initPartner(root, ctx) {
   // ---------- loading ----------
   function reset() {
     st.uid = null; st.shop = null; st.priv = null; st.accepted = {}; st.loaded = false; st.loading = null;
-    st.products = null; st.productsLoading = null; st.selected = {}; st.editing = null; st.csv = null; st.acting = false;
+    st.products = null; st.frameCount = undefined; st.productsLoading = null; st.selected = {}; st.editing = null; st.csv = null; st.acting = false;
   }
   // The admin can manage any shop's frames from this same dashboard (Admin →
   // Shops → Manage frames). st.uid is then that shop's id; the server rules
@@ -893,7 +893,7 @@ export function initPartner(root, ctx) {
         return w;
       }).catch(function (e) {
         console.error('Save failed', e);
-        err.textContent = T(e && e.code === 'permission-denied' ? 'p.saveDenied' : 'p.saveFailed');
+        err.textContent = e && e.code === 'shop-full' ? T('shop.add.full', { n: B.MAX_FRAMES }) : T(e && e.code === 'permission-denied' ? 'p.saveDenied' : 'p.saveFailed');
         err.classList.add('show');
         return null;
       }).then(function (w) { saveBtn.disabled = false; return w; });
@@ -917,14 +917,23 @@ export function initPartner(root, ctx) {
   // Shops add frames as soon as they have applied; customers see nothing until approval.
   function canUpload() { return !!canEdit(); }
   function renderAdd() {
-    var max = st.platform && st.platform.maxProductsPerShop;
-    var full = max && st.products && st.products.length >= max;
+    var max = Math.min(B.MAX_FRAMES, (st.platform && st.platform.maxProductsPerShop) || B.MAX_FRAMES);
+    var have = st.products ? st.products.length : st.frameCount;
+    var full = have >= max;
+    if (have === undefined && canUpload()) {
+      var uid = st.uid;
+      B.shopFrameCount(uid).then(function (n) {
+        if (st.uid !== uid || st.products) return;
+        st.frameCount = n;
+        if (n >= max && st.tab === 'add') renderAdd();
+      });
+    }
     var body = canUpload() && !full
       ? [h('p', { class: 'lede', text: T('shop.add.lede') }), h('ol', { class: 'add-steps' }, ['shop.add.s1', 'shop.add.s2', 'shop.add.s3', 'shop.add.s4'].map(function (k) { return h('li', { text: T(k) }); })), h('div', { class: 'shop-actions' }, [
         h('a', { class: 'btn primary large', href: ctx.hashFor({ name: 'partner', id: 'product', sub: 'new' }), text: T('p.products.add') }),
         h('a', { class: 'btn secondary large', href: ctx.hashFor({ name: 'partner', id: 'import' }), text: T('shop.add.import') })
       ])]
-      : [h('p', { class: 'lede', text: T(full ? 'shop.add.full' : 'shop.add.locked') })];
+      : [h('p', { class: 'lede', text: full ? T('shop.add.full', { n: max }) : T('shop.add.locked') })];
     page(T('shop.nav.add'), [statusBanner()].concat(body), { tabs: true, sub: st.shop.name });
   }
 
@@ -1057,8 +1066,8 @@ export function initPartner(root, ctx) {
       legacyBtn.disabled = true;
       legacyOut.textContent = T('p.legacy.working', { done: 0, total: '…' });
       ctx.legacyImport(function (done, total) { legacyOut.textContent = T('p.legacy.working', { done: done, total: total }); }).then(function (r) {
-        legacyOut.textContent = r.total ? T('p.legacy.done', r) : T('p.legacy.none');
-        st.products = null;
+        legacyOut.textContent = (r.total ? T('p.legacy.done', r) : T('p.legacy.none')) + (r.full ? ' ' + T('shop.add.full', { n: B.MAX_FRAMES }) : '');
+        st.products = null; st.frameCount = undefined;
       }).catch(function (e) { console.error(e); legacyOut.textContent = T('p.saveFailed'); }).then(function () { legacyBtn.disabled = false; });
     } });
     var legacyPanel = h('section', { class: 'panel' }, [
@@ -1100,8 +1109,8 @@ export function initPartner(root, ctx) {
             publish: publish.checked, availability: 'in_stock', shopStatus: shopStatus(),
             onProgress: function (d, t) { prog.textContent = T('p.pkg.working', { done: d, total: t }); }
           }).then(function (r) {
-            prog.textContent = T('p.pkg.done', r) + (r.errors.length ? ' ' + r.errors.slice(0, 5).join('; ') : '');
-            st.products = null;
+            prog.textContent = T('p.pkg.done', r) + (r.full ? ' ' + T('shop.add.full', { n: B.MAX_FRAMES }) : '') + (r.errors.length ? ' ' + r.errors.slice(0, 5).join('; ') : '');
+            st.products = null; st.frameCount = undefined;
             ctx.toast(T('p.pkg.doneShort', r));
           }).catch(function (e) { console.error(e); prog.textContent = T('p.saveFailed'); }).then(function () { file.disabled = false; });
         });
@@ -1157,14 +1166,15 @@ export function initPartner(root, ctx) {
     var status = h('p', { class: 'hint', role: 'status' });
     var go = h('button', { type: 'button', class: 'btn primary', text: T('p.csv.import', { n: good.length }), disabled: !good.length || !canEdit() ? true : null, onclick: function () {
       go.disabled = true;
-      var done = 0, failed = 0;
+      var done = 0, failed = 0, full = false;
       good.reduce(function (chain, x) {
         return chain.then(function () {
-          return B.createProduct(st.uid, B.newProductId(), x.product, shopStatus()).then(function () { done++; }).catch(function (e) { console.error(e); failed++; }).then(function () { status.textContent = T('p.csv.progress', { done: done + failed, total: good.length }); });
+          if (full) { failed++; return; }
+          return B.createProduct(st.uid, B.newProductId(), x.product, shopStatus()).then(function () { done++; }).catch(function (e) { console.error(e); failed++; full = !!e && e.code === 'shop-full'; }).then(function () { status.textContent = T('p.csv.progress', { done: done + failed, total: good.length }); });
         });
       }, Promise.resolve()).then(function () {
-        ctx.toast(T('p.csv.finished', { done: done, failed: failed }), failed ? 'error' : null);
-        st.csv = null; st.products = null;
+        ctx.toast(T('p.csv.finished', { done: done, failed: failed }) + (full ? ' ' + T('shop.add.full', { n: B.MAX_FRAMES }) : ''), failed ? 'error' : null);
+        st.csv = null; st.products = null; st.frameCount = undefined;
         ctx.navigate({ name: 'partner', id: 'products' });
       });
     } });

@@ -90,7 +90,7 @@ export function initAdmin(root, ctx) {
           h('button', { type: 'button', class: 'btn primary small', text: 'Initialise platform settings', onclick: function () {
             Promise.all([
               B.saveConfig('legal', { retailerTerms: pick(LEGAL_DOCS.retailerTerms), customerTerms: pick(LEGAL_DOCS.customerTerms), privacy: pick(LEGAL_DOCS.privacy) }),
-              r[2] ? Promise.resolve() : B.saveConfig('platform', { applicationsOpen: true, announcement: '', maxProductsPerShop: 1000 })
+              r[2] ? Promise.resolve() : B.saveConfig('platform', { applicationsOpen: true, announcement: '', maxProductsPerShop: B.MAX_FRAMES })
             ]).then(function () { B.adminAudit('platform.init', 'config', 'legal'); ctx.toast('Platform settings created.'); overview(); }).catch(fail);
           } })
         ]));
@@ -443,12 +443,12 @@ export function initAdmin(root, ctx) {
       body.innerHTML = '';
       var open = h('input', { type: 'checkbox', id: 'cfgOpen', checked: p.applicationsOpen !== false ? true : null });
       var ann = h('textarea', { id: 'cfgAnn', rows: '2', maxlength: '300' }, [p.announcement || '']);
-      var max = h('input', { id: 'cfgMax', type: 'number', min: '1', max: '5000', value: String(p.maxProductsPerShop || 1000) });
+      var max = h('input', { id: 'cfgMax', type: 'number', min: '1', max: String(B.MAX_FRAMES), value: String(Math.min(B.MAX_FRAMES, p.maxProductsPerShop || B.MAX_FRAMES)) });
       var mail = h('input', { id: 'cfgMail', type: 'email', maxlength: '100', value: p.supportEmail || '' });
       body.appendChild(h('form', { class: 'panel', onsubmit: function (e) {
         e.preventDefault();
         var m = parseInt(max.value, 10);
-        if (!(m >= 1 && m <= 5000)) { ctx.toast('The product limit must be 1–5000.', 'error'); return; }
+        if (!(m >= 1 && m <= B.MAX_FRAMES)) { ctx.toast('The product limit must be 1–' + B.MAX_FRAMES + '.', 'error'); return; }
         B.saveConfig('platform', { applicationsOpen: open.checked, announcement: ann.value.trim().slice(0, 300), maxProductsPerShop: m, supportEmail: mail.value.trim().slice(0, 100) })
           .then(function () { return B.adminAudit('platform.settings', 'config', 'platform'); })
           .then(function () { ctx.toast('Settings saved.'); }).catch(fail);
@@ -456,7 +456,7 @@ export function initAdmin(root, ctx) {
         h('h2', { class: 'panel-title', text: 'Platform' }),
         h('label', { class: 'check-row' }, [open, h('span', { text: 'Accept new shop applications' })]),
         h('div', { class: 'field' }, [h('label', { for: 'cfgAnn', text: 'Announcement shown at the top of every page (leave empty for none)' }), ann]),
-        h('div', { class: 'field' }, [h('label', { for: 'cfgMax', text: 'Product limit per shop (the dashboard stops new products at this number)' }), max]),
+        h('div', { class: 'field' }, [h('label', { for: 'cfgMax', text: 'Frame limit per shop (the dashboard stops new frames at this number; the database never allows more than ' + B.MAX_FRAMES + ')' }), max]),
         h('div', { class: 'field' }, [h('label', { for: 'cfgMail', text: 'Support email (for your records; the legal pages have their own contact details)' }), mail]),
         h('button', { type: 'submit', class: 'btn primary', text: 'Save' })
       ]));

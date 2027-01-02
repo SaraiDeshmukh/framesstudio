@@ -8,7 +8,7 @@ import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, writeBatch, serverTimestamp
 } from 'firebase/firestore';
 import {
-  makeEnv, seed, ADMIN, A, B, P, S, CUSTOMER, NEWBIE, VERIFIED, ANON, draft, complete, pricing, img, shop
+  makeEnv, seed, addProduct, ADMIN, A, B, P, S, CUSTOMER, NEWBIE, VERIFIED, ANON, draft, complete, pricing, img, shop
 } from './helpers.mjs';
 
 var env;
@@ -43,7 +43,7 @@ test('anyone can read approved shops and public products, nothing else', async f
 
 test('customers cannot change the catalogue or reach retailer/admin data', async function () {
   for (var db of [guest(), as(CUSTOMER, VERIFIED), as('anonDevice', ANON)]) {
-    await assertFails(setDoc(doc(db, 'products', 'x1'), draft(CUSTOMER)));
+    await assertFails(addProduct(db, 'x1', draft(CUSTOMER)));
     await assertFails(updateDoc(doc(db, 'products', 'pA1'), { name: 'Hacked', updatedAt: serverTimestamp() }));
     await assertFails(deleteDoc(doc(db, 'products', 'pA1')));
     await assertFails(updateDoc(doc(db, 'shops', A), { status: 'suspended', updatedAt: serverTimestamp() }));
@@ -78,8 +78,8 @@ test('retailer B cannot read, change, delete or publish retailer A\'s products',
   await assertFails(updateDoc(doc(db, 'products', 'pA2'), { status: 'published', updatedAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(db, 'products', 'pA1'), { shopId: B, updatedAt: serverTimestamp() }));
   await assertFails(deleteDoc(doc(db, 'products', 'pA2')));
-  await assertFails(setDoc(doc(db, 'products', 'pA2'), draft(B)));                            // overwrite by id
-  await assertFails(setDoc(doc(db, 'products', 'newForA'), draft(A)));                        // create in A's name
+  await assertFails(addProduct(db, 'pA2', draft(B)));                            // overwrite by id
+  await assertFails(addProduct(db, 'newForA', draft(A)));                        // create in A's name
   await assertFails(getDoc(doc(db, 'shopPrivate', A)));
   await assertFails(updateDoc(doc(db, 'shops', A), { name: 'Taken over', updatedAt: serverTimestamp() }));
   // moving their own product into A's shop
@@ -102,7 +102,7 @@ test('a retailer reads and lists only their own products', async function () {
 // As in the app: a product is created, its details and price filled in, and
 // its photos attached once they are uploaded (each step its own write).
 async function freshDraft(db, shopId, id) {
-  await assertSucceeds(setDoc(doc(db, 'products', id), draft(shopId)));
+  await assertSucceeds(addProduct(db, id, draft(shopId)));
   return doc(db, 'products', id);
 }
 async function prepared(db, shopId, id, over) {
@@ -119,7 +119,7 @@ function media(shopId, id, over) {
 
 test('an approved retailer creates, edits and publishes their own product', async function () {
   var db = as(A, VERIFIED);
-  await assertSucceeds(setDoc(doc(db, 'products', 'n1'), draft(A)));
+  await assertSucceeds(addProduct(db, 'n1', draft(A)));
   await assertSucceeds(updateDoc(doc(db, 'products', 'n1'), {
     name: 'Matte black rectangle', sku: 'BLK-52', brand: 'House', frameType: 'eyeglasses', material: 'Acetate',
     description: 'Everyday frame.', link: 'https://example.com/p/blk-52', pricing: pricing(), availability: 'in_stock',
@@ -129,7 +129,7 @@ test('an approved retailer creates, edits and publishes their own product', asyn
   await assertFails(updateDoc(doc(db, 'products', 'n1'), { status: 'published', public: false, updatedAt: serverTimestamp() }));
   await assertSucceeds(updateDoc(doc(db, 'products', 'n1'), { status: 'published', public: true, updatedAt: serverTimestamp() }));
   // … and a draft can't be public
-  await assertFails(setDoc(doc(db, 'products', 'n2'), draft(A, { public: true })));
+  await assertFails(addProduct(db, 'n2', draft(A, { public: true })));
   // archiving hides it again
   await assertFails(updateDoc(doc(db, 'products', 'n1'), { status: 'archived', updatedAt: serverTimestamp() }));
   await assertSucceeds(updateDoc(doc(db, 'products', 'n1'), { status: 'archived', public: false, updatedAt: serverTimestamp() }));
@@ -173,9 +173,9 @@ test('a product is only public when complete: price confirmed if set, availabili
 
 test('a new product starts without photos; they are attached once uploaded', async function () {
   var db = as(A, VERIFIED);
-  await assertFails(setDoc(doc(db, 'products', 'np1'), draft(A, { images: { thumb: img(A, 'np1', 'thumb-1.webp') } })));
-  await assertSucceeds(setDoc(doc(db, 'products', 'np2'), draft(A, { images: {} })));
-  await assertSucceeds(setDoc(doc(db, 'products', 'np3'), complete(A, 'np3', { images: {}, status: 'published', public: false })));
+  await assertFails(addProduct(db, 'np1', draft(A, { images: { thumb: img(A, 'np1', 'thumb-1.webp') } })));
+  await assertSucceeds(addProduct(db, 'np2', draft(A, { images: {} })));
+  await assertSucceeds(addProduct(db, 'np3', complete(A, 'np3', { images: {}, status: 'published', public: false })));
 });
 
 test('the fullest product the app can write fits within the rules\' evaluation limits', async function () {
@@ -193,7 +193,7 @@ test('the fullest product the app can write fits within the rules\' evaluation l
     pricing: pricing({ taxMode: 'exclusive', taxRate: 12.5, salePaise: 199900, hsn: '9003' }),
     tryOn: { status: 'pending' }
   };
-  await assertSucceeds(setDoc(doc(db, 'products', id), draft(A, details)));
+  await assertSucceeds(addProduct(db, id, draft(A, details)));
   await assertSucceeds(updateDoc(doc(db, 'products', id), {
     images: {
       thumb: img(A, id, 'thumb-1.webp'), cutout: img(A, id, 'cutout-1.png'), side: img(A, id, 'side-1.png'),
@@ -223,14 +223,14 @@ test('a pending retailer can prepare and even publish, but nothing is shown unti
 
 test('a suspended retailer cannot change their catalogue', async function () {
   var db = as(S, VERIFIED);
-  await assertFails(setDoc(doc(db, 'products', 's2'), draft(S)));
+  await assertFails(addProduct(db, 's2', draft(S)));
   await assertFails(updateDoc(doc(db, 'products', 'pS1'), { name: 'Still here', updatedAt: serverTimestamp() }));
   await assertSucceeds(getDoc(doc(db, 'products', 'pS1')));    // can still see it
   await assertSucceeds(deleteDoc(doc(db, 'products', 'pS1'))); // and remove it
 });
 
 test('a signed-in user without a shop cannot create products', async function () {
-  await assertFails(setDoc(doc(as(CUSTOMER, VERIFIED), 'products', 'z1'), draft(CUSTOMER)));
+  await assertFails(addProduct(as(CUSTOMER, VERIFIED), 'z1', draft(CUSTOMER)));
 });
 
 test('retailers cannot touch the admin\'s moderation', async function () {
@@ -268,7 +268,7 @@ test('product fields are validated', async function () {
     { createdAt: new Date(2020, 0, 1) }
   ];
   for (var i = 0; i < bad.length; i++) {
-    await assertFails(setDoc(doc(db, 'products', 'v1'), draft(A, bad[i])));
+    await assertFails(addProduct(db, 'v1', draft(A, bad[i])));
   }
   var good = [
     { pricing: pricing({ taxMode: 'exclusive', taxRate: 5 }) },
@@ -281,7 +281,7 @@ test('product fields are validated', async function () {
     { link: 'https://shop.example.com/products/steel-frames?size=52' }
   ];
   for (var j = 0; j < good.length; j++) {
-    await assertSucceeds(setDoc(doc(db, 'products', 'g' + j), draft(A, good[j])));
+    await assertSucceeds(addProduct(db, 'g' + j, draft(A, good[j])));
   }
   // photos, attached to an existing product
   var r = await freshDraft(db, A, 'v2');
@@ -300,7 +300,7 @@ test('product fields are validated', async function () {
 
 test('changing the price must record when it changed', async function () {
   var db = as(A, VERIFIED);
-  await assertSucceeds(setDoc(doc(db, 'products', 't1'), draft(A, { pricing: pricing() })));
+  await assertSucceeds(addProduct(db, 't1', draft(A, { pricing: pricing() })));
   var p = pricing({ pricePaise: 199900 });
   p.updatedAt = new Date(2020, 0, 1);
   await assertFails(updateDoc(doc(db, 'products', 't1'), { pricing: p, updatedAt: serverTimestamp() }));
@@ -312,9 +312,9 @@ test('retailers must have accepted the current retailer terms to change products
     await updateDoc(doc(ctx.firestore(), 'config', 'legal'), { retailerTerms: { version: '1.1', date: '2026-11-01' } });
   });
   var db = as(A, VERIFIED);
-  await assertFails(setDoc(doc(db, 'products', 'r1'), draft(A)));
+  await assertFails(addProduct(db, 'r1', draft(A)));
   await assertSucceeds(setDoc(doc(db, 'acceptances', A + '_retailerTerms_1.1'), { uid: A, doc: 'retailerTerms', version: '1.1', acceptedAt: serverTimestamp() }));
-  await assertSucceeds(setDoc(doc(db, 'products', 'r1'), draft(A)));
+  await assertSucceeds(addProduct(db, 'r1', draft(A)));
 });
 
 // ---------- shop applications ----------

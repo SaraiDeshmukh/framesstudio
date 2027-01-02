@@ -336,3 +336,50 @@ test('a shop photographs a frame: it is cut out, saved to Firestore and tried on
   assert.deepEqual(cerr.filter((e) => !/WebGL|GPU|swiftshader/i.test(e)), []);
   await cust.browser.close();
 });
+
+test('a shop can add frames up to the limit of 250, and deleting one makes room', async () => {
+  const full = buildSeed({ s1: { name: 'Alpha Opticals', count: 249 } });
+  const { browser, context } = await openBrowser({ fake: { seed: full, user: { uid: 's1', email: 's1@example.com' } } });
+  const page = await context.newPage();
+  const errors = collectErrors(page);
+  await page.goto(origin + '/#/');
+  await page.waitForFunction(() => !!document.querySelector('#homeTryBtn'));
+  const r = await page.evaluate(async () => {
+    const B = await import('/backend.js');
+    const store = window.__fakeStore, out = {};
+    const add = (id) => B.createProduct('s1', id, { name: 'New frame' }, 'approved').then(() => 'ok', (e) => e.code);
+    const n = () => store.get('shopCounts/s1').n;
+    out.before = store.has('shopCounts/s1');
+    out.first = await add('n250'); out.afterFirst = n();
+    out.last = store.get('shopCounts/s1').last;
+    out.second = await add('n251'); out.stored = store.has('products/n251');
+    // deleted on another device: noticed when adding
+    store.delete('products/s1p000'); store.get('shopCounts/s1').n = 249;
+    out.third = await add('n252'); out.afterThird = n();
+    await B.deleteProduct(await B.getProduct('s1p001')); out.afterDelete = n();
+    return out;
+  });
+  assert.deepEqual(r, { before: false, first: 'ok', afterFirst: 250, last: 'n250', second: 'shop-full', stored: false, third: 'ok', afterThird: 250, afterDelete: 249 });
+  // the Add page says so instead of offering to add
+  await page.evaluate(async () => { const B = await import('/backend.js'); await B.createProduct('s1', 'n253', { name: 'New frame' }, 'approved'); });
+  await page.goto(origin + '/#/partner/add');
+  await page.waitForFunction(() => /limit of 250 frames/.test(document.body.innerText), null, { timeout: 15000 });
+  assert.deepEqual(errors, []);
+  await browser.close();
+});
+
+test('until the new rules are deployed, frames can still be added and deleted', async () => {
+  const { browser, page, errors } = await shopPage();
+  const r = await page.evaluate(async () => {
+    const B = await import('/backend.js');
+    const store = window.__fakeStore;
+    window.__fakeDenyWrites = ['shopCounts/'];
+    await B.createProduct('s1', 'old1', { name: 'New frame' }, 'approved');
+    const added = store.has('products/old1');
+    await B.deleteProduct(await B.getProduct('old1'));
+    return { added, gone: !store.has('products/old1'), count: store.has('shopCounts/s1') };
+  });
+  assert.deepEqual(r, { added: true, gone: true, count: false });
+  assert.deepEqual(errors, []);
+  await browser.close();
+});
