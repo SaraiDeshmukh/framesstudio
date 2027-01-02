@@ -112,6 +112,8 @@ export async function openBrowser(opts = {}) {
     route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(threeDir, 'build', name)) });
   });
   await context.route(/https:\/\/cdn\.jsdelivr\.net\/npm\/@mediapipe\/tasks-vision@[^/]+(\/.*)?$/, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: stub, headers: { 'Access-Control-Allow-Origin': '*' } }));
+  // the face model is a large download; the stub tracker never reads it
+  await context.route('https://storage.googleapis.com/mediapipe-models/**', (route) => route.fulfill({ status: 200, contentType: 'application/octet-stream', body: Buffer.alloc(1024, 1), headers: { 'Access-Control-Allow-Origin': '*' } }));
   await context.route(/https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/, (route) => route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   if (!opts.allowFirebaseNetwork) {
     // no real Firebase project in tests: those calls fail fast (as if offline),

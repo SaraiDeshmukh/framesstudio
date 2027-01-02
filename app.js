@@ -2507,7 +2507,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       var size = faceScale(lm, v.videoWidth, v.videoHeight);
       live.steady = live.steadySize && Math.abs(size / live.steadySize - 1) < 0.15 ? live.steady + 1 : 1;
       live.steadySize = size;
-      if (live.steady < 3) { if (r3) r3.clear(); return; }
+      if (live.steady < 3) { if (r3) r3.clear(); setLiveStatus(t(live.dark ? 'live.dark' : 'live.preparing')); return; }
       live.settled = true;
     }
 
