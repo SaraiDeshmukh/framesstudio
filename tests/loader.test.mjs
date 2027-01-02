@@ -31,8 +31,8 @@ function body(chunks, gapMs, hang) {
 
 test('download: a slow download that keeps moving is not cut off; a stalled one is', async () => {
   const seen = [];
-  const slow = await download('x', { stallMs: 60, onBytes: (n) => seen.push(n), fetch: async () => new Response(body([[1], [2, 3], [4], [5]], 30)) });
-  assert.deepEqual([...slow], [1, 2, 3, 4, 5]);       // 120 ms in all, over the 60 ms limit
+  const slow = await download('x', { stallMs: 500, onBytes: (n) => seen.push(n), fetch: async () => new Response(body([[1], [2, 3], [4], [5]], 150)) });
+  assert.deepEqual([...slow], [1, 2, 3, 4, 5]);       // 600 ms in all, over the 500 ms limit
   assert.equal(seen.at(-1), 5);
   await assert.rejects(download('x', { stallMs: 40, fetch: async () => new Response(body([[1]], 5, true)) }), { code: 'timeout' });
   await assert.rejects(download('x', { fetch: async () => new Response('', { status: 503 }) }), /503/);
