@@ -105,12 +105,13 @@ service cloud.firestore {
     // ---------- shops: the public profile ----------
     // The shop's id is its owner's uid, so ownership can't be reassigned.
     function shopProfileKeys() {
-      return ['name', 'city', 'address', 'phone', 'whatsapp', 'email', 'website', 'about'];
+      return ['name', 'city', 'address', 'phone', 'whatsapp', 'email', 'website', 'about', 'listed'];
     }
     function validShopProfile(d) {
       return str(d.name, 2, 80) && str(d.city, 1, 60)
         && optStr(d, 'address', 200) && optStr(d, 'email', 100) && optStr(d, 'about', 500)
-        && phoneLike(d, 'phone') && phoneLike(d, 'whatsapp') && optHttps(d, 'website');
+        && phoneLike(d, 'phone') && phoneLike(d, 'whatsapp') && optHttps(d, 'website')
+        && (!('listed' in d) || d.listed is bool);
     }
     match /shops/{shopId} {
       allow get: if resource.data.status == 'approved' || isOwner(shopId) || isAdmin();

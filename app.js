@@ -2,6 +2,7 @@ import { CONFIGURED } from './firebase-init.js';
 import * as backend from './backend.js';
 import { PoseSmoother, poseFromLandmarks, frameTransform, drawFrame } from './tracking.js';
 import { estimateHeadPose, HeadPoseFilter, eulerFromMatrix } from './headpose.js';
+import { faceScale, plausiblePose } from './pose-check.js';
 import { cleanSize, sizeLabel } from './frame-size.js';
 import { adminEmail } from './firebase-config.js';
 import { LANGS, t, tn, getLang, setLang, hasLang, tagLabel, tagAdjective, tagLabelsAll, applyStatic } from './i18n.js';
@@ -24,7 +25,7 @@ var visionModule = null, rendererModule = null, extractModule = null, partnerMod
 function loadVision() { return visionModule || (visionModule = import(MEDIAPIPE_URL).catch(function (e) { visionModule = null; throw e; })); }
 function loadRenderer() { return rendererModule || (rendererModule = import('./ar-renderer.js?v=2').catch(function (e) { rendererModule = null; throw e; })); }
 function loadExtract() { return extractModule || (extractModule = import('./frame-extract.js').catch(function (e) { extractModule = null; throw e; })); }
-function loadPartner() { return partnerModule || (partnerModule = import('./partner.js?v=6').catch(function (e) { partnerModule = null; throw e; })); }
+function loadPartner() { return partnerModule || (partnerModule = import('./partner.js?v=7').catch(function (e) { partnerModule = null; throw e; })); }
 function loadAdmin() { return adminModule || (adminModule = import('./admin.js?v=3').catch(function (e) { adminModule = null; throw e; })); }
 function createTryOnRenderer() { return loadRenderer().then(function (m) { return m.createTryOnRenderer(); }); }
 
@@ -758,7 +759,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     photoViewport.style.display = photoOn ? 'block' : 'none';
     stageStart.hidden = liveOn || photoOn;
     photoLiveBtn.style.display = photoOn && faceHasImage ? 'inline-flex' : 'none';
-    liveTips.hidden = !liveOn;
+    fitHelp.hidden = !liveOn && !(photoOn && faceHasImage);
     var adjustable = liveFitRow.style.display !== 'none' || fitRow.style.display !== 'none';
     adjustBox.hidden = !adjustable;
   }
@@ -1162,7 +1163,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
         if (activeFrameId === thisId && faceHasImage) showPhotoError('photo.frame');
       });
     };
-    if (!photo3d || !photo3d.pose) { draw2d(); return; }
+    if (!photo3d || !photo3d.pose || !plausiblePose(photo3d.pose, photo3d.lm, canvas.width, canvas.height)) { draw2d(); return; }
     var shot = photo3d;
     ensureRenderer().then(function (r) {
       if (!r) return false;
@@ -2162,6 +2163,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
   var liveSwitchBtn = document.getElementById('liveSwitchBtn');
   var liveToggleBtn = document.getElementById('liveToggleBtn');
   var liveTips = document.getElementById('liveTips');
+  var fitHelp = document.getElementById('fitHelp');
   var liveError = document.getElementById('liveError');
   var liveViewport = document.getElementById('liveViewport');
   var liveVideo = document.getElementById('liveVideo');
@@ -2188,7 +2190,9 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     smoother: new PoseSmoother(),        // 2D fallback
     filter: new HeadPoseFilter(),        // 3D
     frame: null, frameId: null, loadingId: null, failedId: null, retryId: null, retryAt: 0,
-    errors: 0, startedAt: 0, seenFace: false, swapping: false
+    errors: 0, startedAt: 0, seenFace: false, swapping: false,
+    settled: false, steady: 0, steadySize: 0,   // the first readings of a face must agree
+    dark: false, lastLightAt: 0
   };
 
   function setLiveStatus(text) {
@@ -2233,6 +2237,36 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     liveToggleBtn.setAttribute('aria-pressed', live.overlayOn ? 'false' : 'true');
   }
 
+  // The how-to text, over the camera picture for a few seconds.
+  var introTimer = 0;
+  function showLiveIntro(ms) {
+    clearTimeout(introTimer);
+    liveTips.hidden = false;
+    if (ms) introTimer = setTimeout(function () { liveTips.hidden = true; }, ms);
+  }
+  function hideLiveIntro() { clearTimeout(introTimer); liveTips.hidden = true; }
+
+  // Mean brightness of the whole picture, 0-255. The whole picture, not the
+  // skin, so a darker complexion isn't mistaken for a dim room.
+  var lightCanvas = null;
+  function measureLight(source) {
+    try {
+      if (!lightCanvas) { lightCanvas = document.createElement('canvas'); lightCanvas.width = lightCanvas.height = 32; }
+      var g = lightCanvas.getContext('2d', { willReadFrequently: true });
+      g.drawImage(source, 0, 0, 32, 32);
+      var d = g.getImageData(0, 0, 32, 32).data, sum = 0;
+      for (var k = 0; k < d.length; k += 4) sum += 0.2126 * d[k] + 0.7152 * d[k + 1] + 0.0722 * d[k + 2];
+      return sum / (d.length / 4);
+    } catch (e) { return 255; }
+  }
+
+  // Forget what was learnt about the face: it was lost, or the picture changed.
+  function resetLiveTracking() {
+    live.smoother.reset();
+    live.filter.reset();
+    live.settled = false; live.steady = 0; live.steadySize = 0;
+  }
+
   function setLiveRunningUi(running) {
     liveStartBtn.disabled = false;
     liveStopBtn.style.display = running ? 'inline-flex' : 'none';
@@ -2259,8 +2293,9 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     live.noFace = false;
     live.synced = false;
     if (ar.renderer && ar.renderer.canvas.parentNode === liveViewport) { ar.renderer.clear(); ar.renderer.detach(); }
-    live.smoother.reset();
-    live.filter.reset();
+    resetLiveTracking();
+    hideLiveIntro();
+    live.dark = false; live.lastLightAt = 0;
     live.lastVideoTime = -1;
     live.frame = null; live.frameId = null; live.loadingId = null; live.failedId = null; live.retryId = null; live.swapping = false;
     trackingPercentCb = null;
@@ -2309,6 +2344,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       if (token !== live.token) throw CANCELLED;
       if (liveVideo.videoWidth && liveVideo.videoHeight) liveViewport.style.setProperty('--cam-ar', liveVideo.videoWidth + ' / ' + liveVideo.videoHeight);
       stage = 'model';
+      showLiveIntro();
       var showProgress = function (pct) { if (token === live.token && !live.running) setLiveStatus(t('live.loadingPct', { n: pct })); };
       if (tracker) setLiveStatus(t('live.loading'));
       else { showProgress(trackingPercent()); trackingPercentCb = showProgress; }
@@ -2322,7 +2358,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     }).then(function (landmarker) {
       if (token !== live.token) throw CANCELLED;
       attachLiveRenderer();
-      live.filter.reset();
+      resetLiveTracking();
       live.exposure = 0; live.lastExposureAt = 0;
       live.landmarker = landmarker;
       live.running = true;
@@ -2332,6 +2368,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       live.overlayOn = true;
       syncLiveToggle();
       setLiveRunningUi(true);
+      showLiveIntro(6000);
       setLiveStatus('');
       renderLiveStrip();
       live.raf = requestAnimationFrame(liveTick);
@@ -2404,7 +2441,10 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     if (v.readyState < 2 || !v.videoWidth || v.currentTime === live.lastVideoTime) return;
     live.lastVideoTime = v.currentTime;
     if (liveCanvas.width !== v.videoWidth || liveCanvas.height !== v.videoHeight) {
+      // phones can change the picture's shape just after starting, or on turning
       liveCanvas.width = v.videoWidth; liveCanvas.height = v.videoHeight;
+      liveViewport.style.setProperty('--cam-ar', v.videoWidth + ' / ' + v.videoHeight);
+      resetLiveTracking();
     }
     var ts = Math.max(now, live.lastTs + 1);    // MediaPipe needs strictly increasing timestamps
     live.lastTs = ts;
@@ -2419,6 +2459,12 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     g.drawImage(v, 0, 0, liveCanvas.width, liveCanvas.height);
     if (live.swapping) return;                  // the picture carries on meanwhile
     if (!live.synced) { live.synced = true; liveViewport.classList.add('synced'); }
+
+    if (now - live.lastLightAt > 500) {
+      live.lastLightAt = now;
+      var light = measureLight(liveCanvas);
+      live.dark = light < (live.dark ? 72 : 60);
+    }
 
     var result;
     try { result = live.landmarker.detectForVideo(liveCanvas, ts); }
@@ -2439,11 +2485,10 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     if (!raw) {
       if (!live.seenFace && !trackerCpuOnly && now - live.startedAt > NO_FACE_SWAP_MS) { swapLiveTracker('no face found'); return; }
       if (now - live.lastSeen > FACE_LOST_GRACE_MS) {
-        live.smoother.reset();
-        live.filter.reset();
+        resetLiveTracking();
         if (r3) r3.clear();
         if (!live.noFace) { live.noFace = true; liveViewport.classList.add('no-face'); }
-        setLiveStatus(t('live.noFace'));
+        setLiveStatus(t(live.dark ? 'live.dark' : 'live.noFace'));
       } else if (r3 && now - live.lastSeen > FACE_BLINK_MS) {
         r3.clear();               // don't leave glasses floating where the face was
       }                           // (a one- or two-frame dropout keeps the last glasses: no flicker)
@@ -2455,6 +2500,16 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
 
     if (!activeFrameId) { if (r3) r3.clear(); setLiveStatus(t('live.choose')); return; }
     if (!live.overlayOn) { if (r3) r3.clear(); setLiveStatus(t('live.hidden')); return; }
+
+    // The first readings after the camera starts (or the face returns) can be
+    // far off. Draw nothing until three in a row agree on the size of the face.
+    if (!live.settled) {
+      var size = faceScale(lm, v.videoWidth, v.videoHeight);
+      live.steady = live.steadySize && Math.abs(size / live.steadySize - 1) < 0.15 ? live.steady + 1 : 1;
+      live.steadySize = size;
+      if (live.steady < 3) { if (r3) r3.clear(); return; }
+      live.settled = true;
+    }
 
     // 3D path: full head pose (turns, nods, tilts), perspective, occlusion
     // (not for a frame prepared as a flat overlay: that one goes straight to 2D)
@@ -2468,7 +2523,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
         return;
       }
       var pose3 = estimateHeadPose(lm, v.videoWidth, v.videoHeight);
-      if (!pose3) { r3.clear(); return; }
+      if (!pose3 || !plausiblePose(pose3, lm, v.videoWidth, v.videoHeight)) { r3.clear(); return; }
       if (now - live.lastExposureAt > 500) {
         live.lastExposureAt = now;
         var e = measureExposure(liveCanvas, lm, v.videoWidth, v.videoHeight);
@@ -2480,7 +2535,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       r3.renderFace(sm, lm);
       countTryOn(activeFrameId);
       var turn = Math.abs(eulerFromMatrix(sm.R).yaw);
-      setLiveStatus(turn > 1.0 ? t('live.turnBack') : '');
+      setLiveStatus(turn > 1.0 ? t('live.turnBack') : live.dark ? t('live.dark') : '');
       return;
     }
     if (r3) r3.clear();
@@ -2492,7 +2547,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
     var pose = live.smoother.update(raw, now);
     var tf = frameTransform(live.frame, pose, liveFit.value / 100 * trueSizeFactor(activeFrameId));
     if (!tf) { setLiveStatus(t('live.cantShow')); return; }
-    setLiveStatus('');
+    setLiveStatus(live.dark ? t('live.dark') : '');
     countTryOn(activeFrameId);
     drawFrame(g, live.frame.img, tf);
   }
@@ -3669,13 +3724,15 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       afterCatalogLoaded();
     });
   }
+  // A shop can choose to be reachable only by its own link or QR code.
+  function isListed(shop) { return shop.listed !== false; }
   var allFellBack = false;     // "Frames" is showing the demo frames because no shop has any yet
 
   // Every approved shop's frames together: the shop list (cached) and one
   // index per shop (cached); a shop without a usable index adds its newest page.
   function loadAllShops(seq) {
     return backend.listApprovedShops(100).then(function (shops) {
-      return Promise.all(shops.map(function (s) {
+      return Promise.all(shops.filter(isListed).map(function (s) {
         rememberShop(s.id, s);
         return backend.getCatalogueIndex(s.id).then(function (idx) {
           if (idx && !idx.overflow) {
@@ -3970,6 +4027,7 @@ function createTryOnRenderer() { return loadRenderer().then(function (m) { retur
       if (view.name !== 'shops') return;
       shopsGrid.innerHTML = '';
       if (!list) { shopsNote.textContent = ''; shopsGrid.appendChild(emptyLine(t('shops.error'))); return; }
+      list = list.filter(isListed);
       shopsNote.textContent = tn('shops.count', list.length);
       if (!list.length) { shopsGrid.appendChild(emptyLine(t('shops.none'))); return; }
       list.forEach(function (sh) { shopsGrid.appendChild(shopCard(sh, { link: true })); });

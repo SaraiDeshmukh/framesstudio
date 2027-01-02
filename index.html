@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Devanagari:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=14">
+<link rel="stylesheet" href="styles.css?v=15">
 <link rel="preconnect" href="https://firestore.googleapis.com">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <!-- every module the first page needs, fetched together instead of one level at a time -->
@@ -29,13 +29,14 @@
 <link rel="modulepreload" href="photo-quality.js">
 <link rel="modulepreload" href="catalogue-index.js">
 <link rel="modulepreload" href="loader.js">
+<link rel="modulepreload" href="pose-check.js">
 <link rel="modulepreload" href="cache.js">
 <link rel="modulepreload" href="face-geometry.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.18.0/firebase-storage.js">
-<link rel="modulepreload" href="app.js?v=17">
+<link rel="modulepreload" href="app.js?v=18">
 </head>
 <body>
   <a class="skip-link" href="#main" data-i18n="skip">Skip to content</a>
@@ -273,6 +274,7 @@
                 <video id="liveVideo" autoplay playsinline muted></video>
                 <canvas id="liveCanvas" aria-label="Live camera view with the frame" data-i18n-attr="aria-label:try.live.aria"></canvas>
                 <div class="face-guide" aria-hidden="true"></div>
+                <p class="live-intro" id="liveTips" data-i18n="try.tips" hidden>Hold the screen at arm's length in even light, with your whole face in view. Turn your head slowly to see the sides.</p>
                 <div class="live-status" id="liveStatus" role="status" aria-live="polite"></div>
               </div>
 
@@ -300,7 +302,7 @@
               <button class="btn secondary" id="recalBtn" type="button" style="display:none" data-i18n="try.manual">Mark pupils by hand</button>
               <button class="btn secondary" id="photoCatalogBtn" type="button" style="display:none" data-i18n="try.details">Frame details</button>
             </div>
-            <p class="hint" id="liveTips" data-i18n="try.tips">Hold the screen at arm's length in even light, with your whole face in view. Turn your head slowly to see the sides.</p>
+            <p class="hint" id="fitHelp" data-i18n="try.wrongSize" hidden>Frame looks the wrong size? Stop the camera and start it again, or reload the page.</p>
           </div>
 
           <div class="tryon-side">
@@ -593,6 +595,6 @@ Use your camera or upload a photo of a frame.</div>
 
   <div class="toast-region" id="toastRegion" role="status" aria-live="polite"></div>
 
-  <script type="module" src="app.js?v=17"></script>
+  <script type="module" src="app.js?v=18"></script>
 </body>
 </html>

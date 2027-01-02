@@ -296,6 +296,12 @@ export function initPartner(root, ctx) {
     ].forEach(function (f) { g1.appendChild(field(f[0], T(f[2]), inputEl(f[0], f[3], f[4]), f[5], f[6], T)); });
     g1.appendChild(field('sAbout', T('p.shop.about'), h('textarea', { id: 'sAbout', rows: '3', maxlength: '500' }, [shop.about || '']), null, true, T));
     pub.appendChild(g1);
+    // listed unless the shop says otherwise
+    var listedBox = h('input', { type: 'checkbox', id: 'sListed' });
+    listedBox.checked = shop.listed !== false;
+    listedBox.setAttribute('data-was', shop.listed === false ? 'hidden' : 'listed');
+    pub.appendChild(h('label', { class: 'check-row' }, [listedBox, h('span', { text: T('p.shop.listed') })]));
+    pub.appendChild(h('p', { class: 'hint', text: T('p.shop.listedHint') }));
     var prv = h('fieldset', { class: 'form-section' }, [h('legend', { text: T('p.shop.private') }), h('p', { class: 'hint', text: T('p.shop.privateHint') })]);
     var g2 = h('div', { class: 'form-grid' });
     g2.appendChild(field('sOwner', T('p.shop.owner'), inputEl('sOwner', priv.ownerName, { maxlength: '80', autocomplete: 'name' }), null, false, T));
@@ -309,6 +315,11 @@ export function initPartner(root, ctx) {
   function readShop() {
     function v(id) { var el = document.getElementById(id); return el ? el.value : ''; }
     var profile = cleanShop({ name: v('sName'), city: v('sCity'), address: v('sAddress'), phone: v('sPhone'), whatsapp: v('sWhatsapp'), email: v('sEmail'), website: v('sWebsite'), about: v('sAbout') });
+    // Saved only when it differs from the default, so applying still works
+    // while the server rules don't yet know this field.
+    var box = document.getElementById('sListed');
+    if (box && !box.checked) profile.listed = false;
+    else if (box && box.getAttribute('data-was') === 'hidden') profile.listed = true;
     var priv = { ownerName: v('sOwner').trim(), ownerPhone: v('sOwnerPhone').trim(), gstin: v('sGstin').trim().toUpperCase() };
     if (document.getElementById('sNote')) priv.note = v('sNote').trim();
     return { profile: profile, priv: priv };
@@ -368,7 +379,7 @@ export function initPartner(root, ctx) {
         reset(); show({});
       }).catch(function (e2) {
         console.error(e2);
-        err.textContent = T(e2 && e2.code === 'permission-denied' ? 'p.apply.denied' : 'p.saveFailed');
+        err.textContent = T(e2 && e2.code === 'permission-denied' ? (v.profile.listed === false ? 'p.shop.listedBlocked' : 'p.apply.denied') : 'p.saveFailed');
         err.classList.add('show');
       }).then(function () { btn.disabled = false; });
     } }, [shopFields(null, null, { note: true }), legal, err, h('div', { class: 'row' }, [btn])]);
@@ -963,7 +974,7 @@ export function initPartner(root, ctx) {
         if (rejected) notifyAdmin(v.profile);
         ctx.toast(T(rejected ? 'p.apply.sent' : 'p.saved'));
         reset(); show({ id: 'shop' });
-      }).catch(function (e2) { console.error(e2); err.textContent = T('p.saveFailed'); err.classList.add('show'); }).then(function () { btn.disabled = false; });
+      }).catch(function (e2) { console.error(e2); err.textContent = T(e2 && e2.code === 'permission-denied' && v.profile.listed === false ? 'p.shop.listedBlocked' : 'p.saveFailed'); err.classList.add('show'); }).then(function () { btn.disabled = false; });
     } }, [shopFields(s, st.priv, { note: true }), err, h('div', { class: 'row' }, [btn,
       s.status === 'approved' ? h('a', { class: 'btn secondary', href: ctx.hashFor({ name: 'browse', source: 'shop:' + s.id }), text: T('p.shop.view') }) : null])]);
     var acc = h('div', { class: 'panel' }, [

@@ -364,6 +364,13 @@ test('a shop owner edits their profile but not their status; a rejected shop can
 
 // ---------- the admin ----------
 
+test('a shop chooses whether it is listed, and the choice must be yes or no', async function () {
+  const db = as(P, VERIFIED);
+  await assertSucceeds(updateDoc(doc(db, 'shops', P), { listed: false, updatedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(db, 'shops', P), { listed: true, updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(db, 'shops', P), { listed: 'no', updatedAt: serverTimestamp() }));
+});
+
 test('the admin reviews shops: approve, reject, suspend, reactivate', async function () {
   var db = as(ADMIN, VERIFIED);
   await assertFails(updateDoc(doc(db, 'shops', P), { status: 'approved', updatedAt: serverTimestamp() })); // needs statusAt + reviewedBy

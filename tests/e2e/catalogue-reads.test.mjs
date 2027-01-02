@@ -332,3 +332,42 @@ test('if Firestore can\'t be reached (offline, or the free daily quota is used u
   assert.deepEqual(errors, []);
   await ctx.browser().close();
 });
+
+test('a shop that is not listed is left out of Frames and Shops but keeps its own link', async () => {
+  const hidden = JSON.parse(JSON.stringify(seed));
+  hidden['shops/s2'].listed = false;
+  const other = await openBrowser({ fake: { seed: hidden } });
+  const page = await other.context.newPage();
+  page.setDefaultTimeout(15000);
+  await page.goto(origin + '/#/shops');
+  await page.waitForFunction(() => document.body.textContent.includes('Alpha Opticals'));
+  assert.equal(await page.getByText('Beta Eyewear').count(), 0);
+  await page.goto(origin + '/#/frames');
+  await page.waitForSelector('#libraryRow .frame-card');
+  assert.match(await page.textContent('#catalogNote'), /334 frames/);
+  await page.goto(origin + '/#/shop/s2');
+  await page.waitForSelector('#libraryRow .frame-card');
+  assert.match(await page.textContent('#catalogNote'), /30 frames/);
+  await other.browser.close();
+});
+
+test('the camera shows the how-to for a few seconds and warns in a dark room', async () => {
+  const { page, errors, ctx } = await freshPage({ newContext: true });
+  await page.goto(origin + '/#/shop/s2');
+  await page.waitForSelector('#libraryRow .frame-card');
+  await page.locator('#libraryRow .frame-card').first().locator('.frame-card-tryon').click();
+  await page.waitForTimeout(500);
+  if (await page.isVisible('#liveStartBtn')) await page.click('#liveStartBtn');
+  await page.waitForSelector('#liveTips', { state: 'visible' });
+  assert.equal(await page.isVisible('#fitHelp'), true);
+  await page.waitForSelector('#liveTips', { state: 'hidden', timeout: 20000 });
+  assert.doesNotMatch(await page.textContent('#liveStatus'), /too dark/i);
+  // a nearly black camera picture
+  await page.evaluate(() => {
+    const draw = CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData = function (x, y, w, h) { const d = draw.call(this, x, y, w, h); if (w === 32 && h === 32) d.data.fill(10); return d; };
+  });
+  await page.waitForFunction(() => /too dark/i.test(document.getElementById('liveStatus').textContent));
+  assert.deepEqual(errors.filter((e) => !/WebGL|GPU|swiftshader/i.test(e)), []);
+  await ctx.browser().close();
+});
